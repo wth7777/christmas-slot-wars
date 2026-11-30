@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 
 export class Unit {
-  constructor(scene, team, definition, x, y) {
+  constructor(scene, team, definition, x, y, worldLeft = 0, worldRight = 2400) {
     this.scene = scene;
     this.team = team;
     this.definition = definition;
@@ -11,6 +11,8 @@ export class Unit {
     this.alive = true;
     this.x = x;
     this.y = y;
+    this.worldLeft = worldLeft;
+    this.worldRight = worldRight;
     this.radius = definition.role === 'tank' || definition.role === 'elite' ? 19 : 15;
     this.container = scene.add.container(x, y);
     this.body = scene.add.circle(0, 0, this.radius, team === 'player' ? 0x2eaa70 : 0xc7474d, 1)
@@ -52,7 +54,7 @@ export class Unit {
         const stop = this.radius + target.radius + Math.max(8, this.definition.range * 0.55);
         if (Math.abs(target.x - nextX) < stop) nextX = this.x;
       }
-      this.x = Phaser.Math.Clamp(nextX, 70, 890);
+      this.x = Phaser.Math.Clamp(nextX, this.worldLeft + this.radius, this.worldRight - this.radius);
       this.container.x = this.x;
     }
   }

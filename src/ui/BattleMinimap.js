@@ -8,17 +8,21 @@ export default class BattleMinimap {
     this.width = width;
     this.height = height;
     this.worldWidth = worldWidth;
+    this.visible = true;
 
+    // Graphics for drawing - fixed to screen, high depth
     this.graphics = scene.add.graphics();
     this.graphics.setScrollFactor(0);
-    this.graphics.setDepth(500);
+    this.graphics.setDepth(400);
+    this.graphics.setVisible(true);
 
     // Interactive hit area for camera control via minimap
     this.hitZone = scene.add.zone(x, y, width, height)
       .setOrigin(0)
       .setInteractive({ useHandCursor: true })
       .setScrollFactor(0)
-      .setDepth(501);
+      .setDepth(401);
+    this.hitZone.setVisible(true);
 
     this.hitZone.on('pointerdown', (pointer) => {
       this.onMinimapPointerDown(pointer);
@@ -37,8 +41,10 @@ export default class BattleMinimap {
   }
 
   onMinimapPointerMove(pointer) {
-    const worldX = this.minimapToWorldX(pointer.x);
-    this.scrollCameraTo(worldX);
+    if (pointer.isDown) {
+      const worldX = this.minimapToWorldX(pointer.x);
+      this.scrollCameraTo(worldX);
+    }
   }
 
   minimapToWorldX(screenX) {
@@ -61,11 +67,13 @@ export default class BattleMinimap {
   }
 
   draw(units, playerBaseX, enemyBaseX, camera) {
+    if (!this.visible) return;
+    
     const g = this.graphics;
     g.clear();
 
     // Background
-    g.fillStyle(0x1a1a2e, 0.9);
+    g.fillStyle(0x1a1a2e, 0.95);
     g.fillRect(this.x, this.y, this.width, this.height);
 
     // Border
@@ -90,11 +98,11 @@ export default class BattleMinimap {
     const viewX = this.worldToMinimapX(camera.scrollX);
     const viewWidth = (camera.width / this.worldWidth) * this.width;
 
-    g.lineStyle(2, 0xffffff, 0.8);
+    g.lineStyle(2, 0xffffff, 0.9);
     g.strokeRect(viewX, this.y, viewWidth, this.height);
 
     // Semi-transparent fill for camera view
-    g.fillStyle(0xffffff, 0.1);
+    g.fillStyle(0xffffff, 0.15);
     g.fillRect(viewX, this.y, viewWidth, this.height);
   }
 
@@ -113,12 +121,19 @@ export default class BattleMinimap {
     this.x = x;
     this.y = y;
     this.hitZone.setPosition(x, y);
+    // Graphics position is handled in draw() via this.x/this.y
   }
 
   setSize(width, height) {
     this.width = width;
     this.height = height;
     this.hitZone.setSize(width, height);
+  }
+
+  setVisible(visible) {
+    this.visible = visible;
+    this.graphics.setVisible(visible);
+    this.hitZone.setVisible(visible);
   }
 
   destroy() {

@@ -29,17 +29,61 @@ export class BattleScene extends Phaser.Scene {
     this.battleWorldHeight = 500;
     this.battleWorldLeft = 0;
     this.battleWorldRight = 2400;
+    
+    // Base positions at opposite ends
     this.playerBaseX = 100;
     this.enemyBaseX = 2300;
-    this.laneY = 300;
+    
+    // Spawn positions slightly in front of bases
+    this.playerSpawnX = this.playerBaseX + 80;
+    this.enemySpawnX = this.enemyBaseX - 80;
+    
+    this.laneY = 250;
 
     // Camera drag state
     this.isDraggingCamera = false;
     this.dragStartX = 0;
     this.dragStartScrollX = 0;
 
-    // Layout cache
+    // Layout cache - single source of truth
     this.layout = null;
+    this._layoutInitialized = false;
+
+    // UI element references (created once, repositioned on resize)
+    this.hudBg = null;
+    this.titleText = null;
+    this.goldText = null;
+    this.playerCount = null;
+    this.enemyGoldText = null;
+    this.enemyCount = null;
+    this.slotName = null;
+    this.slotOdds = null;
+    this.enemySlotName = null;
+    this.enemySlotOdds = null;
+    this.statusText = null;
+    this.spinButton = null;
+    this.autoButton = null;
+    this.resetButton = null;
+    this.resultOverlay = null;
+    this.resultText = null;
+    this.resultSub = null;
+    this.slotMachineView = null;
+    this.minimap = null;
+    
+    // World graphics (created once)
+    this.worldBg = null;
+    this.hill1 = null;
+    this.hill2 = null;
+    this.ground = null;
+    this.groundLine = null;
+    this.lane = null;
+    this.decorations = null;
+    this.snow = null;
+    this.frontlineText = null;
+    this.yourArmyText = null;
+    this.opponentText = null;
+    this.playerBaseMarker = null;
+    this.enemyBaseMarker = null;
   }
 
   create() {
@@ -51,13 +95,14 @@ export class BattleScene extends Phaser.Scene {
       this.battleWorldHeight
     );
 
-    // Initialize layout
+    // Initialize layout FIRST - before creating any UI
     this.updateLayout();
+    this._layoutInitialized = true;
 
     // Draw battlefield (world coordinates)
     this.drawBattlefield();
 
-    // Create HUD (screen coordinates, fixed)
+    // Create HUD (screen coordinates, fixed) - create once
     this.createHud();
 
     // Create slot machine view (screen coordinates, fixed)
@@ -107,12 +152,30 @@ export class BattleScene extends Phaser.Scene {
   }
 
   calculateLandscapeLayout(width, height) {
-    // Landscape: Compact HUD at top, slot machine in middle, large battlefield, minimap at bottom
-    const hudHeight = Math.min(90, height * 0.14);
-    const slotHeight = Math.min(180, height * 0.28);
-    const minimapHeight = Math.min(60, height * 0.12);
-    const slotTop = hudHeight + 4;
-    const battlefieldTop = slotTop + slotHeight + 4;
+    // Landscape: HUD top, slot machine middle, battlefield large, minimap bottom
+    // Ensure everything fits within height
+    const maxHudHeight = 100;
+    const maxSlotHeight = 200;
+    const maxMinimapHeight = 70;
+    const minGap = 4;
+
+    // Calculate proportional heights that fit
+    let hudHeight = Math.min(maxHudHeight, height * 0.13);
+    let slotHeight = Math.min(maxSlotHeight, height * 0.26);
+    let minimapHeight = Math.min(maxMinimapHeight, height * 0.11);
+    
+    const totalFixed = hudHeight + slotHeight + minimapHeight + minGap * 2;
+    
+    // If too tall, scale down proportionally
+    if (totalFixed > height * 0.95) {
+      const scale = (height * 0.95) / totalFixed;
+      hudHeight *= scale;
+      slotHeight *= scale;
+      minimapHeight *= scale;
+    }
+
+    const slotTop = hudHeight + minGap;
+    const battlefieldTop = slotTop + slotHeight + minGap;
     const minimapTop = height - minimapHeight;
     const battlefieldHeight = minimapTop - battlefieldTop;
 
@@ -122,19 +185,34 @@ export class BattleScene extends Phaser.Scene {
       isLandscape: true,
       hud: { x: 0, y: 0, width, height: hudHeight },
       slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(440, width * 0.9), height: slotHeight },
-      battlefield: { x: 0, y: battlefieldTop, width, height: battlefieldHeight },
+      battlefield: { x: 0, y: battlefieldTop, width, height: Math.max(150, battlefieldHeight) },
       minimap: { x: 0, y: minimapTop, width, height: minimapHeight },
-      cameraViewport: { x: 0, y: battlefieldTop, width, height: battlefieldHeight }
+      cameraViewport: { x: 0, y: battlefieldTop, width, height: Math.max(150, battlefieldHeight) }
     };
   }
 
   calculatePortraitLayout(width, height) {
     // Portrait: Stack vertically - HUD, slot machine, battlefield, minimap
-    const hudHeight = Math.min(100, height * 0.15);
-    const slotHeight = Math.min(160, height * 0.22);
-    const minimapHeight = Math.min(50, height * 0.1);
-    const slotTop = hudHeight + 4;
-    const battlefieldTop = slotTop + slotHeight + 4;
+    const maxHudHeight = 110;
+    const maxSlotHeight = 180;
+    const maxMinimapHeight = 60;
+    const minGap = 4;
+
+    let hudHeight = Math.min(maxHudHeight, height * 0.14);
+    let slotHeight = Math.min(maxSlotHeight, height * 0.24);
+    let minimapHeight = Math.min(maxMinimapHeight, height * 0.1);
+    
+    const totalFixed = hudHeight + slotHeight + minimapHeight + minGap * 2;
+    
+    if (totalFixed > height * 0.95) {
+      const scale = (height * 0.95) / totalFixed;
+      hudHeight *= scale;
+      slotHeight *= scale;
+      minimapHeight *= scale;
+    }
+
+    const slotTop = hudHeight + minGap;
+    const battlefieldTop = slotTop + slotHeight + minGap;
     const minimapTop = height - minimapHeight;
     const battlefieldHeight = minimapTop - battlefieldTop;
 
@@ -144,13 +222,19 @@ export class BattleScene extends Phaser.Scene {
       isLandscape: false,
       hud: { x: 0, y: 0, width, height: hudHeight },
       slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(400, width * 0.95), height: slotHeight },
-      battlefield: { x: 0, y: battlefieldTop, width, height: battlefieldHeight },
+      battlefield: { x: 0, y: battlefieldTop, width, height: Math.max(150, battlefieldHeight) },
       minimap: { x: 0, y: minimapTop, width, height: minimapHeight },
-      cameraViewport: { x: 0, y: battlefieldTop, width, height: battlefieldHeight }
+      cameraViewport: { x: 0, y: battlefieldTop, width, height: Math.max(150, battlefieldHeight) }
     };
   }
 
   handleResize(gameSize) {
+    // Only process if layout is initialized
+    if (!this._layoutInitialized) return;
+    
+    const prevWidth = this.layout?.width;
+    const prevHeight = this.layout?.height;
+    
     this.updateLayout();
     this.repositionUI();
     this.updateCameraViewport();
@@ -161,7 +245,7 @@ export class BattleScene extends Phaser.Scene {
 
     const { hud, slotMachine, battlefield, minimap } = this.layout;
 
-    // Reposition HUD elements
+    // Reposition HUD elements (reuse existing, don't recreate)
     this.repositionHUD(hud);
 
     // Reposition slot machine view
@@ -169,9 +253,6 @@ export class BattleScene extends Phaser.Scene {
       this.slotMachineView.resize(slotMachine.width, slotMachine.height);
       this.slotMachineView.setPosition(slotMachine.x, slotMachine.y);
     }
-
-    // Reposition battlefield graphics (world coordinates don't change, but camera viewport does)
-    this.repositionBattlefield(battlefield);
 
     // Reposition minimap
     if (this.minimap) {
@@ -185,47 +266,51 @@ export class BattleScene extends Phaser.Scene {
 
   repositionHUD(hud) {
     const centerX = hud.width / 2;
-    const leftX = Math.max(20, hud.width * 0.02);
-    const rightX = Math.min(hud.width - 20, hud.width * 0.98);
+    const leftX = Math.max(16, hud.width * 0.02);
+    const rightX = Math.min(hud.width - 16, hud.width * 0.98);
 
-    // HUD background
-    if (this.hudBg) this.hudBg.destroy();
-    this.hudBg = this.add.rectangle(centerX, hud.height / 2, Math.min(hud.width * 0.98, 920), Math.min(hud.height, 100), 0x09231d, 0.92).setStrokeStyle(2, 0xd8bd69).setScrollFactor(0);
+    // HUD background - update position/size, don't recreate
+    if (this.hudBg) {
+      this.hudBg.setPosition(centerX, hud.height / 2);
+      this.hudBg.setSize(Math.min(hud.width * 0.98, 920), Math.min(hud.height, 100));
+    }
 
     // Title
-    if (this.titleText) this.titleText.destroy();
-    this.titleText = this.add.text(20, hud.height * 0.2, '🎄 CHRISTMAS SLOT WARS', {
-      fontFamily: 'Georgia, serif', fontSize: `${Math.max(14, Math.min(24, hud.height * 0.4))}px`, color: '#ffe6a1',
-      stroke: '#40251d', strokeThickness: Math.max(2, Math.min(4, hud.height * 0.05))
-    }).setScrollFactor(0);
+    if (this.titleText) {
+      this.titleText.setPosition(16, hud.height * 0.2);
+      this.titleText.setFontSize(`${Math.max(13, Math.min(22, hud.height * 0.38))}px`);
+    }
 
     // Player side (left)
-    const playerGoldY = hud.height * 0.6;
-    const playerCountY = hud.height * 0.85;
-    const slotInfoY = hud.height * 0.45;
+    const playerGoldY = hud.height * 0.55;
+    const playerCountY = hud.height * 0.8;
+    const slotInfoY = hud.height * 0.4;
 
-    if (this.goldText) this.goldText.setPosition(leftX, playerGoldY).setFontSize(`${Math.max(12, Math.min(20, hud.height * 0.3))}px`).setScrollFactor(0);
-    if (this.playerCount) this.playerCount.setPosition(leftX, playerCountY).setFontSize(`${Math.max(10, Math.min(14, hud.height * 0.2))}px`).setScrollFactor(0);
-    if (this.slotName) this.slotName.setPosition(centerX * 0.7, slotInfoY).setFontSize(`${Math.max(12, Math.min(18, hud.height * 0.25))}px`).setScrollFactor(0);
-    if (this.slotOdds) this.slotOdds.setPosition(centerX * 0.7, hud.height * 0.75).setFontSize(`${Math.max(8, Math.min(11, hud.height * 0.15))}px`).setScrollFactor(0);
-    if (this.spinButton?.bg) { this.spinButton.bg.setPosition(centerX * 0.35, hud.height * 0.65).setSize(Math.max(70, 100 * (hud.width / 960)), Math.max(28, 40 * (hud.height / 90))).setScrollFactor(0); this.spinButton.txt.setPosition(centerX * 0.35, hud.height * 0.65).setFontSize(`${Math.max(10, Math.min(17, hud.height * 0.2))}px`).setScrollFactor(0); }
-    if (this.autoButton?.bg) { this.autoButton.bg.setPosition(centerX * 0.35, hud.height * 0.9).setSize(Math.max(70, 100 * (hud.width / 960)), Math.max(18, 25 * (hud.height / 90))).setScrollFactor(0); this.autoButton.txt.setPosition(centerX * 0.35, hud.height * 0.9).setFontSize(`${Math.max(8, Math.min(13, hud.height * 0.15))}px`).setScrollFactor(0); }
+    if (this.goldText) this.goldText.setPosition(leftX, playerGoldY).setFontSize(`${Math.max(11, Math.min(18, hud.height * 0.28))}px`);
+    if (this.playerCount) this.playerCount.setPosition(leftX, playerCountY).setFontSize(`${Math.max(9, Math.min(13, hud.height * 0.18))}px`);
+    if (this.slotName) this.slotName.setPosition(centerX * 0.65, slotInfoY).setFontSize(`${Math.max(11, Math.min(16, hud.height * 0.22))}px`);
+    if (this.slotOdds) this.slotOdds.setPosition(centerX * 0.65, hud.height * 0.7).setFontSize(`${Math.max(8, Math.min(10, hud.height * 0.14))}px`);
+    
+    const spinBtnWidth = Math.max(65, 95 * (hud.width / 960));
+    const spinBtnHeight = Math.max(26, 38 * (hud.height / 90));
+    if (this.spinButton?.bg) { 
+      this.spinButton.bg.setPosition(centerX * 0.3, hud.height * 0.6).setSize(spinBtnWidth, spinBtnHeight);
+      this.spinButton.txt.setPosition(centerX * 0.3, hud.height * 0.6).setFontSize(`${Math.max(9, Math.min(15, hud.height * 0.18))}px`);
+    }
+    if (this.autoButton?.bg) { 
+      this.autoButton.bg.setPosition(centerX * 0.3, hud.height * 0.85).setSize(spinBtnWidth, Math.max(16, 22 * (hud.height / 90)));
+      this.autoButton.txt.setPosition(centerX * 0.3, hud.height * 0.85).setFontSize(`${Math.max(8, Math.min(11, hud.height * 0.13))}px`);
+    }
 
     // Enemy side (right)
-    if (this.enemyGoldText) this.enemyGoldText.setPosition(rightX, playerGoldY).setFontSize(`${Math.max(12, Math.min(20, hud.height * 0.3))}px`).setScrollFactor(0);
-    if (this.enemyCount) this.enemyCount.setPosition(rightX, playerCountY).setFontSize(`${Math.max(10, Math.min(14, hud.height * 0.2))}px`).setScrollFactor(0);
-    if (this.enemySlotName) this.enemySlotName.setPosition(centerX * 1.3, slotInfoY).setFontSize(`${Math.max(12, Math.min(18, hud.height * 0.25))}px`).setScrollFactor(0);
-    if (this.enemySlotOdds) this.enemySlotOdds.setPosition(centerX * 1.3, hud.height * 0.75).setFontSize(`${Math.max(8, Math.min(11, hud.height * 0.15))}px`).setScrollFactor(0);
-    if (this.resetButton?.bg) { this.resetButton.bg.setPosition(rightX - 35, hud.height * 0.9).setSize(Math.max(40, 60 * (hud.width / 960)), Math.max(18, 25 * (hud.height / 90))).setScrollFactor(0); this.resetButton.txt.setPosition(rightX - 35, hud.height * 0.9).setFontSize(`${Math.max(8, Math.min(13, hud.height * 0.15))}px`).setScrollFactor(0); }
-  }
-
-  repositionBattlefield(battlefield) {
-    // Update camera viewport to battlefield area
-    this.updateCameraViewport();
-
-    // Reposition world background to cover battlefield area in screen space
-    // Note: World graphics are in world coordinates, camera handles the view
-    // We only need to update the camera viewport
+    if (this.enemyGoldText) this.enemyGoldText.setPosition(rightX, playerGoldY).setFontSize(`${Math.max(11, Math.min(18, hud.height * 0.28))}px`);
+    if (this.enemyCount) this.enemyCount.setPosition(rightX, playerCountY).setFontSize(`${Math.max(9, Math.min(13, hud.height * 0.18))}px`);
+    if (this.enemySlotName) this.enemySlotName.setPosition(centerX * 1.35, slotInfoY).setFontSize(`${Math.max(11, Math.min(16, hud.height * 0.22))}px`);
+    if (this.enemySlotOdds) this.enemySlotOdds.setPosition(centerX * 1.35, hud.height * 0.7).setFontSize(`${Math.max(8, Math.min(10, hud.height * 0.14))}px`);
+    if (this.resetButton?.bg) { 
+      this.resetButton.bg.setPosition(rightX - 30, hud.height * 0.85).setSize(Math.max(38, 55 * (hud.width / 960)), Math.max(16, 22 * (hud.height / 90)));
+      this.resetButton.txt.setPosition(rightX - 30, hud.height * 0.85).setFontSize(`${Math.max(8, Math.min(11, hud.height * 0.13))}px`);
+    }
   }
 
   repositionOverlays() {
@@ -234,7 +319,7 @@ export class BattleScene extends Phaser.Scene {
 
     // Status text above battlefield
     if (this.statusText) {
-      this.statusText.setPosition(width / 2, battlefield.y + 20).setScrollFactor(0);
+      this.statusText.setPosition(width / 2, battlefield.y + 16).setScrollFactor(0);
     }
 
     // Result overlay centered in battlefield
@@ -260,19 +345,22 @@ export class BattleScene extends Phaser.Scene {
     if (!this.layout) return;
     const { cameraViewport } = this.layout;
     this.cameras.main.setViewport(cameraViewport.x, cameraViewport.y, cameraViewport.width, cameraViewport.height);
+    
+    // Update camera width for minimap calculations
+    // The camera's display width is the viewport width
   }
 
   createHud() {
-    // HUD elements are created in repositionHUD, but we need initial references
-    this.goldText = this.add.text(0, 0, '').setOrigin(0, 0.5).setScrollFactor(0);
-    this.playerCount = this.add.text(0, 0, '').setOrigin(0, 0.5).setScrollFactor(0);
-    this.enemyGoldText = this.add.text(0, 0, '').setOrigin(1, 0.5).setScrollFactor(0);
-    this.enemyCount = this.add.text(0, 0, '').setOrigin(1, 0.5).setScrollFactor(0);
-    this.slotName = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0);
-    this.slotOdds = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0);
-    this.enemySlotName = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0);
-    this.enemySlotOdds = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0);
-    this.statusText = this.add.text(0, 0, '', { fontSize: '16px', color: '#173d32', fontStyle: 'bold', stroke: '#ffffff', strokeThickness: 3 }).setOrigin(0.5).setScrollFactor(0);
+    // Create HUD elements ONCE, position them in repositionHUD
+    this.goldText = this.add.text(0, 0, '').setOrigin(0, 0.5).setScrollFactor(0).setDepth(100);
+    this.playerCount = this.add.text(0, 0, '').setOrigin(0, 0.5).setScrollFactor(0).setDepth(100);
+    this.enemyGoldText = this.add.text(0, 0, '').setOrigin(1, 0.5).setScrollFactor(0).setDepth(100);
+    this.enemyCount = this.add.text(0, 0, '').setOrigin(1, 0.5).setScrollFactor(0).setDepth(100);
+    this.slotName = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0).setDepth(100);
+    this.slotOdds = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0).setDepth(100);
+    this.enemySlotName = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0).setDepth(100);
+    this.enemySlotOdds = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0).setDepth(100);
+    this.statusText = this.add.text(0, 0, '', { fontSize: '16px', color: '#173d32', fontStyle: 'bold', stroke: '#ffffff', strokeThickness: 3 }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
 
     this.spinButton = this.makeButton(0, 0, 100, 40, '🎰 SPIN', 0xb52f3e, () => this.startPlayerSpin());
     this.autoButton = this.makeButton(0, 0, 100, 25, 'AUTO: OFF', 0x316d4c, () => this.toggleAuto());
@@ -284,6 +372,15 @@ export class BattleScene extends Phaser.Scene {
     this.resultSub = this.add.text(0, 25, '', { fontSize: '14px', color: '#ffffff' }).setOrigin(0.5);
     const again = this.makeButton(0, 65, 140, 35, 'PLAY AGAIN', 0xb52f3e, () => this.resetBattle(), this.resultOverlay);
     this.resultOverlay.add([panel, this.resultText, this.resultSub]);
+
+    // HUD background - created once
+    this.hudBg = this.add.rectangle(0, 0, 100, 100, 0x09231d, 0.92).setStrokeStyle(2, 0xd8bd69).setScrollFactor(0).setDepth(99);
+    
+    // Title
+    this.titleText = this.add.text(0, 0, '🎄 CHRISTMAS SLOT WARS', {
+      fontFamily: 'Georgia, serif', fontSize: '20px', color: '#ffe6a1',
+      stroke: '#40251d', strokeThickness: 3
+    }).setScrollFactor(0).setDepth(100);
   }
 
   createSlotMachineView() {
@@ -300,6 +397,9 @@ export class BattleScene extends Phaser.Scene {
   createMinimap() {
     const { minimap } = this.layout;
     this.minimap = new BattleMinimap(this, minimap.x, minimap.y, minimap.width, minimap.height, this.battleWorldWidth);
+    // Ensure minimap stays on top of battlefield but below HUD
+    this.minimap.graphics.setDepth(300);
+    this.minimap.hitZone.setDepth(301);
   }
 
   setupInput() {
@@ -307,7 +407,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerdown', (pointer) => {
       if (!this.layout) return;
       const { battlefield } = this.layout;
-      // Check if pointer is in battlefield area (accounting for camera viewport offset)
+      // Check if pointer is in battlefield area
       if (pointer.y >= battlefield.y && pointer.y <= battlefield.y + battlefield.height) {
         this.isDraggingCamera = true;
         this.dragStartX = pointer.x;
@@ -342,8 +442,8 @@ export class BattleScene extends Phaser.Scene {
     this.worldBg = this.add.rectangle(this.battleWorldWidth / 2, this.battleWorldHeight / 2, this.battleWorldWidth, this.battleWorldHeight, 0x173d32).setOrigin(0.5).setDepth(0);
 
     // Snowy horizon hills (world coordinates)
-    this.hill1 = this.add.ellipse(400, 180, 800, 250, 0x214b3b).setDepth(1);
-    this.hill2 = this.add.ellipse(1600, 180, 900, 280, 0x214b3b).setDepth(1);
+    this.hill1 = this.add.ellipse(400, 150, 800, 200, 0x214b3b).setDepth(1);
+    this.hill2 = this.add.ellipse(1600, 150, 900, 220, 0x214b3b).setDepth(1);
 
     // Ground
     this.ground = this.add.rectangle(this.battleWorldWidth / 2, this.laneY + 50, this.battleWorldWidth, 200, 0xe8f4ed).setOrigin(0.5).setDepth(2);
@@ -364,7 +464,7 @@ export class BattleScene extends Phaser.Scene {
       this.decorations.push(tri1, tri2, circle1, circle2);
     }
 
-    // Falling snow (world coordinates, but we'll update them in update)
+    // Falling snow (world coordinates)
     this.snow = [];
     for (let i = 0; i < 100; i++) {
       const flake = this.add.circle(Phaser.Math.Between(0, this.battleWorldWidth), Phaser.Math.Between(0, this.battleWorldHeight), Phaser.Math.Between(1, 3), 0xffffff, 0.65).setDepth(6);
@@ -387,8 +487,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   makeButton(x, y, w, h, label, color, callback, parent = this) {
-    const bg = this.add.rectangle(x, y, w, h, color).setStrokeStyle(2, 0xf4dfaa).setInteractive({ useHandCursor: true }).setScrollFactor(0);
-    const txt = this.add.text(x, y, label, { fontSize: h < 36 ? '13px' : '17px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5).setScrollFactor(0);
+    const bg = this.add.rectangle(x, y, w, h, color).setStrokeStyle(2, 0xf4dfaa).setInteractive({ useHandCursor: true }).setScrollFactor(0).setDepth(100);
+    const txt = this.add.text(x, y, label, { fontSize: h < 36 ? '13px' : '17px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
     bg.on('pointerdown', callback);
     bg.on('pointerover', () => bg.setAlpha(0.82));
     bg.on('pointerout', () => bg.setAlpha(1));
@@ -468,7 +568,8 @@ export class BattleScene extends Phaser.Scene {
   spawnPlayerUnit(definition) {
     const same = this.units.filter(u => u.alive && u.team === 'player').length;
     const y = this.laneY + (same % 3 - 1) * 27;
-    const unit = new Unit(this, 'player', definition, this.playerBaseX, y);
+    // Pass world bounds to Unit for proper clamping
+    const unit = new Unit(this, 'player', definition, this.playerSpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
     this.updateHud();
     return unit;
@@ -477,7 +578,8 @@ export class BattleScene extends Phaser.Scene {
   spawnEnemyUnit(definition) {
     const same = this.units.filter(u => u.alive && u.team === 'enemy').length;
     const y = this.laneY + (same % 3 - 1) * 27;
-    const unit = new Unit(this, 'enemy', definition, this.enemyBaseX, y);
+    // Pass world bounds to Unit for proper clamping
+    const unit = new Unit(this, 'enemy', definition, this.enemySpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
     this.updateHud();
     return unit;
