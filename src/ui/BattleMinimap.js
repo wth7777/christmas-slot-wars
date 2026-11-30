@@ -13,7 +13,7 @@ export default class BattleMinimap {
     // Graphics for drawing - fixed to screen, highest depth
     this.graphics = scene.add.graphics();
     this.graphics.setScrollFactor(0);
-    this.graphics.setDepth(1000); // Above HUD (100), slot (150), result overlay (200), battlefield (0-10)
+    this.graphics.setDepth(1000);
     this.graphics.setVisible(true);
 
     // Interactive hit area for camera control via minimap
@@ -24,9 +24,8 @@ export default class BattleMinimap {
       .setDepth(1001);
     this.hitZone.setVisible(true);
 
-    // Make hitZone capture all pointer events to prevent pass-through
+    // Handle pointer events with proper propagation control
     this.hitZone.on('pointerdown', (pointer) => {
-      // Stop propagation so battlefield drag doesn't also trigger
       if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
         pointer.event.stopPropagation();
       }
@@ -54,7 +53,7 @@ export default class BattleMinimap {
       }
     });
 
-    // Ensure minimap stays on top by bringing to top on each update
+    // Ensure minimap stays on top
     scene.events.on('postupdate', () => {
       if (this.visible) {
         this.graphics.setDepth(1000);
@@ -64,6 +63,7 @@ export default class BattleMinimap {
   }
 
   onMinimapPointerDown(pointer) {
+    this.enterManualMode();
     const worldX = this.minimapToWorldX(pointer.x);
     this.scrollCameraTo(worldX);
   }
@@ -75,25 +75,38 @@ export default class BattleMinimap {
     }
   }
 
+  enterManualMode() {
+    // Signal to scene that manual control is active
+    this.scene.enterManualMode();
+  }
+
   minimapToWorldX(screenX) {
     const localX = screenX - this.x;
-    return (localX / this.width) * this.worldWidth;
+    // Clamp localX to minimap bounds
+    const clampedX = Phaser.Math.Clamp(localX, 0, this.width);
+    return (clampedX / this.width) * this.worldWidth;
   }
 
   scrollCameraTo(worldX) {
     const camera = this.scene.battlefieldCamera;
+    // Center the camera on the target world position
     const targetScrollX = worldX - camera.width / 2;
+    // Clamp to world bounds
     camera.scrollX = Phaser.Math.Clamp(
       targetScrollX,
       this.scene.battleWorldLeft,
       this.scene.battleWorldRight - camera.width
     );
-    // Trigger manual control cooldown on the scene
-    this.scene.cameraManualControlUntil = this.scene.time.now + this.scene.cameraManualCooldownMs;
-    this.scene.cameraFollowTarget = null; // Clear follow target so camera stays where user put it
     
     // Debug log
-    console.log('[Minimap] scrollCameraTo:', { worldX, targetScrollX, cameraScrollX: camera.scrollX, cameraWidth: camera.width });
+    console.log('[Minimap] scrollCameraTo:', { 
+      worldX, 
+      targetScrollX, 
+      cameraScrollX: camera.scrollX, 
+      cameraWidth: camera.width,
+      minScroll: this.scene.battleWorldLeft,
+      maxScroll: this.scene.battleWorldRight - camera.width
+    });
   }
 
   worldToMinimapX(worldX) {
@@ -128,7 +141,7 @@ export default class BattleMinimap {
       g.fillCircle(mapX, this.y + this.height / 2, 3);
     }
 
-    // Main camera viewing window - use the ACTUAL battlefield camera scrollX
+    // Main camera viewing window - ALWAYS derived from actual camera.scrollX
     const viewX = this.worldToMinimapX(camera.scrollX);
     const viewWidth = (camera.width / this.worldWidth) * this.width;
 
@@ -155,7 +168,6 @@ export default class BattleMinimap {
     this.x = x;
     this.y = y;
     this.hitZone.setPosition(x, y);
-    // Graphics position is handled in draw() via this.x/this.y
   }
 
   setSize(width, height) {
