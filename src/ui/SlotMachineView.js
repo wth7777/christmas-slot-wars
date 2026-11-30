@@ -21,6 +21,7 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     this.scene = scene;
     this.width = options.width ?? 440;
     this.height = options.height ?? 190;
+    this.isLandscape = options.isLandscape ?? (this.width > this.height);
 
     this.isSpinning = false;
     this.symbolTextures = new Map();
@@ -70,31 +71,36 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     );
 
     // Reel window background
+    const reelWindowTop = -this.height / 2 + 48;
+    const reelWindowHeight = this.isLandscape ? 70 : 88;
     g.fillStyle(0x071b13, 1);
     g.fillRoundedRect(
       -this.width / 2 + 20,
-      -this.height / 2 + 48,
+      reelWindowTop,
       this.width - 40,
-      88,
+      reelWindowHeight,
       12
     );
 
     // Decorative reel separators
     g.lineStyle(2, 0xb88a3d, 1);
-    g.lineBetween(-this.width / 6, -this.height / 2 + 55,
-                 -this.width / 6, -this.height / 2 + 129);
-    g.lineBetween(this.width / 6, -this.height / 2 + 55,
-                  this.width / 6, -this.height / 2 + 129);
+    g.lineBetween(-this.width / 6, reelWindowTop + 7,
+                 -this.width / 6, reelWindowTop + reelWindowHeight - 7);
+    g.lineBetween(this.width / 6, reelWindowTop + 7,
+                  this.width / 6, reelWindowTop + reelWindowHeight - 7);
 
     this.add(g);
 
+    // Title - adjust for landscape
+    const titleY = this.isLandscape ? -this.height / 2 + 18 : -this.height / 2 + 27;
+    const titleSize = this.isLandscape ? '14px' : '18px';
     this.title = this.scene.add.text(
       0,
-      -this.height / 2 + 27,
+      titleY,
       '❄  NORTH POLE JACKPOT  ❄',
       {
         fontFamily: 'Arial',
-        fontSize: '18px',
+        fontSize: titleSize,
         fontStyle: 'bold',
         color: '#f4d58a',
         stroke: '#071b13',
@@ -107,9 +113,12 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
 
   buildReels() {
     this.reels = [];
-    this.reelFrames = []; // Store frame graphics for highlighting
+    this.reelFrames = [];
 
-    const reelY = -this.height / 2 + 91;
+    // Reel area - adjust for landscape
+    const reelWindowTop = -this.height / 2 + 48;
+    const reelWindowHeight = this.isLandscape ? 70 : 88;
+    const reelY = reelWindowTop + reelWindowHeight / 2;
     const spacing = this.width / 3.4;
 
     for (let i = 0; i < 3; i++) {
@@ -118,8 +127,10 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
       // Create frame for center reel highlight
       if (i === 1) {
         const frame = this.scene.add.graphics();
-        frame.lineStyle(4, 0xffd700, 1); // Gold highlight
-        frame.strokeRoundedRect(x - spacing / 2 + 8, -this.height / 2 + 55, spacing - 16, 74, 8);
+        frame.lineStyle(4, 0xffd700, 1);
+        const frameWidth = spacing - 16;
+        const frameHeight = reelWindowHeight - 10;
+        frame.strokeRoundedRect(x - frameWidth / 2, reelWindowTop + 5, frameWidth, frameHeight, 6);
         frame.setDepth(10);
         this.reelFrames.push(frame);
         this.add(frame);
@@ -133,7 +144,7 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
         SYMBOLS[i],
         {
           fontFamily: 'Arial',
-          fontSize: '52px',
+          fontSize: this.isLandscape ? '40px' : '52px',
           color: '#ffffff',
           align: 'center'
         }
@@ -143,31 +154,40 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
       this.reels.push(reel);
     }
 
-    // Add center reel label
-    this.centerLabel = this.scene.add.text(
-      0,
-      -this.height / 2 + 50,
-      '🎯  SELECTED CREATURE  🎯',
-      {
-        fontFamily: 'Arial',
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#ffd700',
-        stroke: '#071b13',
-        strokeThickness: 3
-      }
-    ).setOrigin(0.5).setAlpha(0.9);
-    this.add(this.centerLabel);
+    // Add center reel label - only in portrait or if space allows
+    if (!this.isLandscape) {
+      this.centerLabel = this.scene.add.text(
+        0,
+        -this.height / 2 + 50,
+        '🎯  SELECTED CREATURE  🎯',
+        {
+          fontFamily: 'Arial',
+          fontSize: '14px',
+          fontStyle: 'bold',
+          color: '#ffd700',
+          stroke: '#071b13',
+          strokeThickness: 3
+        }
+      ).setOrigin(0.5).setAlpha(0.9);
+      this.add(this.centerLabel);
+    } else {
+      this.centerLabel = null;
+    }
   }
 
   buildSpinButton() {
-    const buttonY = this.height / 2 - 19;
+    // SPIN button position: below reels in landscape, at bottom in portrait
+    const buttonY = this.isLandscape 
+      ? -this.height / 2 + 48 + (this.isLandscape ? 70 : 88) + 10  // Below reel window
+      : this.height / 2 - 19;
 
     this.spinButtonBg = this.scene.add.graphics();
     this.spinButtonBg.fillStyle(0xc83232, 1);
-    this.spinButtonBg.fillRoundedRect(-82, buttonY - 15, 164, 34, 12);
+    const btnWidth = this.isLandscape ? 140 : 164;
+    const btnHeight = this.isLandscape ? 28 : 34;
+    this.spinButtonBg.fillRoundedRect(-btnWidth / 2, buttonY - btnHeight / 2, btnWidth, btnHeight, 8);
     this.spinButtonBg.lineStyle(2, 0xf4d58a, 1);
-    this.spinButtonBg.strokeRoundedRect(-82, buttonY - 15, 164, 34, 12);
+    this.spinButtonBg.strokeRoundedRect(-btnWidth / 2, buttonY - btnHeight / 2, btnWidth, btnHeight, 8);
 
     this.add(this.spinButtonBg);
 
@@ -177,7 +197,7 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
       '🎰  SPIN  🎰',
       {
         fontFamily: 'Arial',
-        fontSize: '18px',
+        fontSize: this.isLandscape ? '14px' : '18px',
         fontStyle: 'bold',
         color: '#fff8e7'
       }
@@ -187,8 +207,8 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
 
     // Store button geometry for hit zone positioning
     this.spinButtonY = buttonY;
-    this.spinButtonWidth = 164;
-    this.spinButtonHeight = 34;
+    this.spinButtonWidth = btnWidth;
+    this.spinButtonHeight = btnHeight;
   }
 
   createSpinHitZone() {
@@ -252,17 +272,19 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     // Visual feedback on button
     if (this.spinButtonBg) {
       this.spinButtonBg.clear();
+      const btnWidth = this.isLandscape ? 140 : 164;
+      const btnHeight = this.isLandscape ? 28 : 34;
       if (spinning) {
         this.spinButtonBg.fillStyle(0x8a2323, 1);
       } else {
         this.spinButtonBg.fillStyle(0xc83232, 1);
       }
-      this.spinButtonBg.fillRoundedRect(-82, this.spinButtonY - 15, 164, 34, 12);
+      this.spinButtonBg.fillRoundedRect(-btnWidth / 2, this.spinButtonY - btnHeight / 2, btnWidth, btnHeight, 8);
       this.spinButtonBg.lineStyle(2, 0xf4d58a, 1);
-      this.spinButtonBg.strokeRoundedRect(-82, this.spinButtonY - 15, 164, 34, 12);
+      this.spinButtonBg.strokeRoundedRect(-btnWidth / 2, this.spinButtonY - btnHeight / 2, btnWidth, btnHeight, 8);
     }
 
-    // Pulse center label when spinning
+    // Pulse center label when spinning (portrait only)
     if (spinning && this.centerLabel) {
       this.scene.tweens.add({
         targets: this.centerLabel,
@@ -353,20 +375,25 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     });
   }
 
-  resize(width, height) {
+  resize(width, height, isLandscape) {
+    const wasLandscape = this.isLandscape;
     this.width = width;
     this.height = height;
+    this.isLandscape = isLandscape ?? (width > height);
 
-    // Rebuild the component at the new dimensions.
-    // Integration should call this only when layout changes,
-    // not on every frame.
-    this.removeAll(true);
+    // Only rebuild if orientation changed or size changed significantly
+    if (wasLandscape !== this.isLandscape || Math.abs(this.width - width) > 20 || Math.abs(this.height - height) > 20) {
+      // Rebuild the component at the new dimensions.
+      // Integration should call this only when layout changes,
+      // not on every frame.
+      this.removeAll(true);
 
-    this.buildCabinet();
-    this.buildReels();
-    this.buildSpinButton();
-    this.createSpinHitZone();
+      this.buildCabinet();
+      this.buildReels();
+      this.buildSpinButton();
+      this.createSpinHitZone();
 
-    this.setSize(width, height);
+      this.setSize(width, height);
+    }
   }
 }

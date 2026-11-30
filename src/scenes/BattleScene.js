@@ -49,6 +49,10 @@ export class BattleScene extends Phaser.Scene {
     this.dragStartX = 0;
     this.dragStartScrollX = 0;
 
+    // Camera manual control cooldown (prevents auto-follow from immediately overriding user input)
+    this.cameraManualControlUntil = 0;
+    this.cameraManualCooldownMs = 1500; // 1.5 seconds after manual control
+
     // Layout cache - single source of truth
     this.layout = null;
     this._layoutInitialized = false;
@@ -153,18 +157,32 @@ export class BattleScene extends Phaser.Scene {
     });
 
     // Also listen to visualViewport for mobile browser UI changes (address bar, etc.)
+    // Debounce to avoid excessive layout refreshes
+    let vvDebounceTimer = 0;
+    const vvDebouncedRefresh = () => {
+      clearTimeout(vvDebounceTimer);
+      vvDebounceTimer = setTimeout(() => {
+        if (this._layoutInitialized && this.scene && this.scene.sys && this.scene.sys.settings.active) {
+          this.forceLayoutRefresh();
+        }
+      }, 50);
+    };
     if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', () => {
-        if (this._layoutInitialized) {
-          this.forceLayoutRefresh();
-        }
-      });
-      window.visualViewport.addEventListener('scroll', () => {
-        if (this._layoutInitialized) {
-          this.forceLayoutRefresh();
-        }
-      });
+      window.visualViewport.addEventListener('resize', vvDebouncedRefresh);
+      window.visualViewport.addEventListener('scroll', vvDebouncedRefresh);
     }
+
+    // Fallback: window resize listener (catches cases where Phaser resize doesn't fire)
+    let winResizeDebounceTimer = 0;
+    const winResizeDebouncedRefresh = () => {
+      clearTimeout(winResizeDebounceTimer);
+      winResizeDebounceTimer = setTimeout(() => {
+        if (this._layoutInitialized && this.scene && this.scene.sys && this.scene.sys.settings.active) {
+          this.forceLayoutRefresh();
+        }
+      }, 50);
+    };
+    window.addEventListener('resize', winResizeDebouncedRefresh);
 
     // Initialize slot machines (for AI rolling only)
     this.slot = new SlotMachine(this);
@@ -398,7 +416,7 @@ export class BattleScene extends Phaser.Scene {
 
     // Reposition slot machine view
     if (this.slotMachineView) {
-      this.slotMachineView.resize(slotMachine.width, slotMachine.height);
+      this.slotMachineView.resize(slotMachine.width, slotMachine.height, this.layout.isLandscape);
       this.slotMachineView.setPosition(slotMachine.x, slotMachine.y);
     }
 
@@ -439,15 +457,12 @@ export class BattleScene extends Phaser.Scene {
     if (this.slotName) this.slotName.setPosition(centerX * 0.65, slotInfoY).setFontSize(`${Math.max(11, Math.min(16, hud.height * 0.22))}px`);
     if (this.slotOdds) this.slotOdds.setPosition(centerX * 0.65, hud.height * 0.7).setFontSize(`${Math.max(8, Math.min(10, hud.height * 0.14))}px`);
 
-    const spinBtnWidth = Math.max(65, 95 * (hud.width / 960));
-    const spinBtnHeight = Math.max(26, 38 * (hud.height / 90));
-    if (this.spinButton?.bg) { 
-      this.spinButton.bg.setPosition(centerX * 0.3, hud.height * 0.6).setSize(spinBtnWidth, spinBtnHeight);
-      this.spinButton.txt.setPosition(centerX * 0.3, hud.height * 0.6).setFontSize(`${Math.max(9, Math.min(15, hud.height * 0.18))}px`);
-    }
+    const btnWidth = Math.max(65, 95 * (hud.width / 960));
+    const btnHeight = Math.max(26, 38 * (hud.height / 90));
+    // Auto button (left side)
     if (this.autoButton?.bg) { 
-      this.autoButton.bg.setPosition(centerX * 0.3, hud.height * 0.85).setSize(spinBtnWidth, Math.max(16, 22 * (hud.height / 90)));
-      this.autoButton.txt.setPosition(centerX * 0.3, hud.height * 0.85).setFontSize(`${Math.max(8, Math.min(11, hud.height * 0.13))}px`);
+      this.autoButton.bg.setPosition(centerX * 0.3, hud.height * 0.7).setSize(btnWidth, Math.max(16, 22 * (hud.height / 90)));
+      this.autoButton.txt.setPosition(centerX * 0.3, hud.height * 0.7).setFontSize(`${Math.max(8, Math.min(11, hud.height * 0.13))}px`);
     }
 
     // Enemy side (right)
@@ -463,16 +478,22 @@ export class BattleScene extends Phaser.Scene {
 
   repositionOverlays() {
     if (!this.layout) return;
-    const { width, height, battlefield, slotMachine } = this.layout;
+    const { width, height, battlefield, slotMachine, hud } = this.layout;
 
     // Status text above battlefield (below slot machine)
     if (this.statusText) {
       this.statusText.setPosition(width / 2, slotMachine.y + slotMachine.height / 2 + 16);
     }
 
-    // Result overlay centered ABOVE slot machine (not in battlefield)
+    // Result overlay positioning: in landscape, place below slot machine; in portrait, above
     if (this.resultOverlay) {
-      this.resultOverlay.setPosition(width / 2, slotMachine.y - slotMachine.height / 2 - 20);
+      if (this.layout.isLandscape) {
+        // Landscape: place below slot machine, above battlefield
+        this.resultOverlay.setPosition(width / 2, slotMachine.y + slotMachine.height / 2 + 80);
+      } else {
+        // Portrait: place above slot machine
+        this.resultOverlay.setPosition(width / 2, slotMachine.y - slotMachine.height / 2 - 20);
+      }
     }
 
     // Frontline text in world coordinates (center of world)
@@ -514,7 +535,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemySlotOdds = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
     this.statusText = this.add.text(0, 0, '', { fontSize: '16px', color: '#173d32', fontStyle: 'bold', stroke: '#ffffff', strokeThickness: 3 }).setOrigin(0.5).setDepth(100);
 
-    this.spinButton = this.makeButton(0, 0, 100, 40, '🎰 SPIN', 0xb52f3e, () => this.startPlayerSpin());
+    // SPIN button is now in SlotMachineView; HUD only has AUTO and RESET
     this.autoButton = this.makeButton(0, 0, 100, 25, 'AUTO: OFF', 0x316d4c, () => this.toggleAuto());
     this.resetButton = this.makeButton(0, 0, 60, 25, 'RESET', 0x52645e, () => this.resetBattle());
 
@@ -539,7 +560,8 @@ export class BattleScene extends Phaser.Scene {
     const { slotMachine } = this.layout;
     this.slotMachineView = new SlotMachineView(this, slotMachine.x, slotMachine.y, {
       width: slotMachine.width,
-      height: slotMachine.height
+      height: slotMachine.height,
+      isLandscape: this.layout.isLandscape
     });
     this.slotMachineView.setDepth(150);
     this.slotMachineView.setSpinCallback(() => this.startPlayerSpin());
@@ -561,6 +583,9 @@ export class BattleScene extends Phaser.Scene {
         this.isDraggingCamera = true;
         this.dragStartX = pointer.x;
         this.dragStartScrollX = this.battlefieldCamera.scrollX;
+        // Trigger manual control cooldown
+        this.cameraManualControlUntil = this.time.now + this.cameraManualCooldownMs;
+        this.cameraFollowTarget = null;
       }
     });
 
@@ -579,10 +604,13 @@ export class BattleScene extends Phaser.Scene {
 
     this.input.on('pointerup', () => {
       this.isDraggingCamera = false;
+      // Trigger manual control cooldown on release too
+      this.cameraManualControlUntil = this.time.now + this.cameraManualCooldownMs;
     });
 
     this.input.on('pointerupoutside', () => {
       this.isDraggingCamera = false;
+      this.cameraManualControlUntil = this.time.now + this.cameraManualCooldownMs;
     });
   }
 
@@ -749,9 +777,11 @@ export class BattleScene extends Phaser.Scene {
     this.enemyGoldText?.setText(`🪙 ${Math.floor(this.enemyGold)}`);
     this.playerCount?.setText(`Your units: ${this.units.filter(u => u.alive && u.team === 'player').length}`);
     this.enemyCount?.setText(`Enemy units: ${this.units.filter(u => u.alive && u.team === 'enemy').length}`);
-    if (this.spinButton) {
+    // SPIN button is now in SlotMachineView; update its visual state
+    if (this.slotMachineView) {
       const affordable = this.playerGold >= (this.selectedUnit?.cost || 1);
-      this.spinButton.bg.setAlpha(affordable && !this.gameOver ? 1 : 0.55);
+      // The SlotMachineView handles its own button alpha via setSpinningState
+      // We could add a method to update affordability, but for now spinning state covers it
     }
   }
 
@@ -791,7 +821,10 @@ export class BattleScene extends Phaser.Scene {
 
     // ========== CAMERA FOLLOW LOGIC ==========
     // Follow the battle frontline - midpoint between leading player and enemy units
-    if (this.units.length > 0) {
+    // Respect manual control cooldown: don't auto-follow if user recently controlled camera
+    const isManualControlActive = this.time.now < this.cameraManualControlUntil;
+
+    if (this.units.length > 0 && !isManualControlActive) {
       const aliveUnits = this.units.filter(u => u.alive);
       if (aliveUnits.length > 0) {
         const playerUnits = aliveUnits.filter(u => u.team === 'player');
@@ -815,10 +848,9 @@ export class BattleScene extends Phaser.Scene {
           this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
         }
       }
-
-      }
-    // Smooth camera follow
-    if (this.cameraFollowTarget !== null && !this.isDraggingCamera) {
+    }
+    // Smooth camera follow (only when not in manual control cooldown and not dragging)
+    if (this.cameraFollowTarget !== null && !this.isDraggingCamera && !isManualControlActive) {
       const targetScrollX = this.cameraFollowTarget - this.battlefieldCamera.width / 2;
       const clampedTarget = Phaser.Math.Clamp(
         targetScrollX,

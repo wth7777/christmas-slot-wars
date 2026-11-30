@@ -55,6 +55,10 @@ export default class BattleMinimap {
     }
   }
 
+  // Also trigger cooldown on pointerdown (already handled by scrollCameraTo)
+  // but ensure pointerup doesn't immediately resume follow
+  // The scene's cameraManualControlUntil handles this
+
   minimapToWorldX(screenX) {
     const localX = screenX - this.x;
     return (localX / this.width) * this.worldWidth;
@@ -65,9 +69,12 @@ export default class BattleMinimap {
     const targetScrollX = worldX - camera.width / 2;
     camera.scrollX = Phaser.Math.Clamp(
       targetScrollX,
-      0,
-      this.worldWidth - camera.width
+      this.scene.battleWorldLeft,
+      this.scene.battleWorldRight - camera.width
     );
+    // Trigger manual control cooldown on the scene
+    this.scene.cameraManualControlUntil = this.scene.time.now + this.scene.cameraManualCooldownMs;
+    this.scene.cameraFollowTarget = null; // Clear follow target so camera stays where user put it
   }
 
   worldToMinimapX(worldX) {
