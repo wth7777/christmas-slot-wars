@@ -48,12 +48,14 @@ export default class BattleMinimap {
       if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
         pointer.event.stopPropagation();
       }
+      this.scene.exitManualMode();
     });
 
     this.hitZone.on('pointerupoutside', (pointer) => {
       if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
         pointer.event.stopPropagation();
       }
+      this.scene.exitManualMode();
     });
 
     // Ensure minimap stays on top
