@@ -29,15 +29,15 @@ export class BattleScene extends Phaser.Scene {
     this.battleWorldHeight = 500;
     this.battleWorldLeft = 0;
     this.battleWorldRight = 2400;
-    
+
     // Base positions at opposite ends
     this.playerBaseX = 100;
     this.enemyBaseX = 2300;
-    
+
     // Spawn positions slightly in front of bases
     this.playerSpawnX = this.playerBaseX + 80;
     this.enemySpawnX = this.enemyBaseX - 80;
-    
+
     this.laneY = 250;
 
     // Camera drag state
@@ -69,7 +69,7 @@ export class BattleScene extends Phaser.Scene {
     this.resultSub = null;
     this.slotMachineView = null;
     this.minimap = null;
-    
+
     // World graphics (created once)
     this.worldBg = null;
     this.hill1 = null;
@@ -124,6 +124,20 @@ export class BattleScene extends Phaser.Scene {
       setTimeout(() => this.forceLayoutRefresh(), 600);
     });
 
+    // Also listen to visualViewport for mobile browser UI changes (address bar, etc.)
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        if (this._layoutInitialized) {
+          this.forceLayoutRefresh();
+        }
+      });
+      window.visualViewport.addEventListener('scroll', () => {
+        if (this._layoutInitialized) {
+          this.forceLayoutRefresh();
+        }
+      });
+    }
+
     // Initialize slot machines (for AI rolling only)
     this.slot = new SlotMachine(this);
     this.enemySlot = new SlotMachine(this);
@@ -149,9 +163,28 @@ export class BattleScene extends Phaser.Scene {
     this.statusText.setText('Tap SPIN to recruit your first unit!');
   }
 
+  // Get actual canvas dimensions from visualViewport if available
+  getCanvasSize() {
+    let width, height;
+    
+    // Prefer visualViewport for mobile browser UI (address bar, etc.)
+    if (window.visualViewport) {
+      width = window.visualViewport.width * window.devicePixelRatio;
+      height = window.visualViewport.height * window.devicePixelRatio;
+    } else {
+      width = this.scale.width;
+      height = this.scale.height;
+    }
+    
+    // Fallback to scale dimensions
+    if (!width || width < 100) width = this.scale.width;
+    if (!height || height < 100) height = this.scale.height;
+    
+    return { width: Math.floor(width), height: Math.floor(height) };
+  }
+
   updateLayout() {
-    const width = this.scale.width;
-    const height = this.scale.height;
+    const { width, height } = this.getCanvasSize();
     const isLandscape = width > height;
 
     if (isLandscape) {
@@ -159,42 +192,71 @@ export class BattleScene extends Phaser.Scene {
     } else {
       this.layout = this.calculatePortraitLayout(width, height);
     }
+
+    // Layout diagnostics (remove in production)
+    console.log('[Layout]', {
+      canvasWidth: width,
+      canvasHeight: height,
+      orientation: isLandscape ? 'landscape' : 'portrait',
+      hud: this.layout.hud,
+      slotMachine: this.layout.slotMachine,
+      battlefield: this.layout.battlefield,
+      minimap: this.layout.minimap,
+      cameraViewport: this.layout.cameraViewport
+    });
+
+    // Verify all sections fit within canvas
+    this.validateLayout(width, height);
+  }
+
+  validateLayout(canvasWidth, canvasHeight) {
+    const sections = [
+      { name: 'hud', bounds: this.layout.hud },
+      { name: 'slotMachine', bounds: this.layout.slotMachine },
+      { name: 'battlefield', bounds: this.layout.battlefield },
+      { name: 'minimap', bounds: this.layout.minimap }
+    ];
+
+    for (const section of sections) {
+      const b = section.bounds;
+      if (b.x < 0 || b.y < 0 || b.x + b.width > canvasWidth || b.y + b.height > canvasHeight) {
+        console.warn(`[Layout] ${section.name} out of bounds:`, b, 'canvas:', canvasWidth, 'x', canvasHeight);
+      }
+    }
   }
 
   calculateLandscapeLayout(width, height) {
     // Landscape: HUD top, slot machine small, GAP, battlefield LARGE, minimap bottom
-    // Slot gets a hard max height so it never overlaps the battle lane
-    const gap = 8;                         // explicit gap under the slot
-    const maxHudHeight = 56;
-    const maxSlotHeight = 120;             // smaller than before
-    const maxMinimapHeight = 40;
-
-    // Calculate minimum heights first
-    let hudHeight = Math.min(maxHudHeight, height * 0.09);
-    let slotHeight = Math.min(maxSlotHeight, height * 0.18);
-    let minimapHeight = Math.min(maxMinimapHeight, height * 0.07);
-
-    const totalFixed = hudHeight + slotHeight + minimapHeight + gap + 4;
+    // For mobile landscape (e.g., 844x390): compact HUD, smaller slot, large battlefield, visible minimap
+    const gap = 8;
     
-    // Scale down if still too tall
-    if (totalFixed > height * 0.88) {
-      const scale = (height * 0.88) / totalFixed;
-      hudHeight *= scale;
-      slotHeight *= scale;
-      minimapHeight *= scale;
+    // Target heights for ~390px mobile landscape:
+    // HUD ~44px, Slot ~100px, Gap 8px, Minimap ~50px, Battlefield = rest
+    let hudHeight = Math.min(50, Math.max(40, height * 0.11));
+    let slotHeight = Math.min(110, Math.max(90, height * 0.26));
+    let minimapHeight = Math.min(55, Math.max(45, height * 0.13));
+    
+    const totalFixed = hudHeight + slotHeight + minimapHeight + 12; // gap + 4
+    
+    // Scale down if too tall, prioritize battlefield
+    if (totalFixed > height * 0.9) {
+      const scale = (height * 0.9) / totalFixed;
+      hudHeight = Math.max(36, hudHeight * scale);
+      slotHeight = Math.max(80, slotHeight * scale);
+      minimapHeight = Math.max(40, minimapHeight * scale);
     }
 
     const slotTop = hudHeight + 4;
-    const battleY = slotTop + slotHeight + gap;
-    const battleH = Math.max(200, height - battleY - minimapHeight);
+    const battleY = slotTop + slotHeight + 8; // 8px gap
+    const battleH = Math.max(180, height - battleY - minimapHeight);
 
     return {
       width,
       height,
       isLandscape: true,
       hud: { x: 0, y: 0, width, height: hudHeight },
-      slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(380, width * 0.85), height: slotHeight },
-      battlefield: { x: 0, y: battleY, width, height: battleH },
+      slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(380, width * 0.88), height: slotHeight },
+      battlefield: { x: 0, y: battleY, width, height: Math.max(180, height - battleY - minimapHeight) },
       minimap: { x: 0, y: height - minimapHeight, width, height: minimapHeight },
       cameraViewport: { x: 0, y: battleY, width, height: battleH }
     };
@@ -202,26 +264,25 @@ export class BattleScene extends Phaser.Scene {
 
   calculatePortraitLayout(width, height) {
     // Portrait: Stack vertically - HUD, slot machine (taller), GAP, battlefield, minimap bottom
-    const gap = 8;                         // explicit gap under the slot
-    const maxHudHeight = 80;
-    const maxSlotHeight = 150;             // can be taller in portrait
-    const maxMinimapHeight = 45;
-
-    let hudHeight = Math.min(maxHudHeight, height * 0.11);
-    let slotHeight = Math.min(maxSlotHeight, height * 0.20);
-    let minimapHeight = Math.min(maxMinimapHeight, height * 0.07);
-
-    const totalFixed = hudHeight + slotHeight + minimapHeight + gap + 4;
+    const gap = 8;
+    
+    // Target heights for ~844px portrait:
+    // HUD ~80px, Slot ~150px, Gap 8px, Minimap ~50px, Battlefield = rest
+    let hudHeight = Math.min(90, Math.max(70, height * 0.10));
+    let slotHeight = Math.min(160, Math.max(130, height * 0.18));
+    let minimapHeight = Math.min(55, Math.max(45, height * 0.06));
+    
+    const totalFixed = hudHeight + slotHeight + minimapHeight + 12; // gap + 4
     
     if (totalFixed > height * 0.88) {
       const scale = (height * 0.88) / totalFixed;
-      hudHeight *= scale;
-      slotHeight *= scale;
-      minimapHeight *= scale;
+      hudHeight = Math.max(60, hudHeight * scale);
+      slotHeight = Math.max(120, slotHeight * scale);
+      minimapHeight = Math.max(40, minimapHeight * scale);
     }
 
     const slotTop = hudHeight + 4;
-    const battleY = slotTop + slotHeight + gap;
+    const battleY = slotTop + slotHeight + 8;
     const battleH = Math.max(200, height - battleY - minimapHeight);
 
     return {
@@ -230,7 +291,7 @@ export class BattleScene extends Phaser.Scene {
       isLandscape: false,
       hud: { x: 0, y: 0, width, height: hudHeight },
       slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(400, width * 0.95), height: slotHeight },
-      battlefield: { x: 0, y: battleY, width, height: battleH },
+      battlefield: { x: 0, y: battleY, width, height: Math.max(200, height - battleY - minimapHeight) },
       minimap: { x: 0, y: height - minimapHeight, width, height: minimapHeight },
       cameraViewport: { x: 0, y: battleY, width, height: battleH }
     };
@@ -255,9 +316,9 @@ export class BattleScene extends Phaser.Scene {
   handleResize(gameSize) {
     // Only process if layout is initialized
     if (!this._layoutInitialized) return;
-    
+
     this.forceLayoutRefresh();
-    
+
     // Log for debugging
     console.log('[Layout]', {
       width: this.scale.width,
@@ -429,9 +490,7 @@ export class BattleScene extends Phaser.Scene {
   createMinimap() {
     const { minimap } = this.layout;
     this.minimap = new BattleMinimap(this, minimap.x, minimap.y, minimap.width, minimap.height, this.battleWorldWidth);
-    // Ensure minimap stays on top of battlefield but below HUD
-    this.minimap.graphics.setDepth(300);
-    this.minimap.hitZone.setDepth(301);
+    // BattleMinimap now handles its own depth (600/601) internally
   }
 
   setupInput() {
