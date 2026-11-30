@@ -107,13 +107,28 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
 
   buildReels() {
     this.reels = [];
+    this.reelFrames = []; // Store frame graphics for highlighting
 
     const reelY = -this.height / 2 + 91;
     const spacing = this.width / 3.4;
 
     for (let i = 0; i < 3; i++) {
+      const x = (i - 1) * spacing;
+
+      // Create frame for center reel highlight
+      if (i === 1) {
+        const frame = this.scene.add.graphics();
+        frame.lineStyle(4, 0xffd700, 1); // Gold highlight
+        frame.strokeRoundedRect(x - spacing / 2 + 8, -this.height / 2 + 55, spacing - 16, 74, 8);
+        frame.setDepth(10);
+        this.reelFrames.push(frame);
+        this.add(frame);
+      } else {
+        this.reelFrames.push(null);
+      }
+
       const reel = this.scene.add.text(
-        (i - 1) * spacing,
+        x,
         reelY,
         SYMBOLS[i],
         {
@@ -127,6 +142,22 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
       this.add(reel);
       this.reels.push(reel);
     }
+
+    // Add center reel label
+    this.centerLabel = this.scene.add.text(
+      0,
+      -this.height / 2 + 50,
+      '🎯  SELECTED CREATURE  🎯',
+      {
+        fontFamily: 'Arial',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#ffd700',
+        stroke: '#071b13',
+        strokeThickness: 3
+      }
+    ).setOrigin(0.5).setAlpha(0.9);
+    this.add(this.centerLabel);
   }
 
   buildSpinButton() {
@@ -217,7 +248,7 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     );
 
     this.spinLabel.setAlpha(spinning ? 0.65 : 1);
-    
+
     // Visual feedback on button
     if (this.spinButtonBg) {
       this.spinButtonBg.clear();
@@ -229,6 +260,22 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
       this.spinButtonBg.fillRoundedRect(-82, this.spinButtonY - 15, 164, 34, 12);
       this.spinButtonBg.lineStyle(2, 0xf4d58a, 1);
       this.spinButtonBg.strokeRoundedRect(-82, this.spinButtonY - 15, 164, 34, 12);
+    }
+
+    // Pulse center label when spinning
+    if (spinning && this.centerLabel) {
+      this.scene.tweens.add({
+        targets: this.centerLabel,
+        alpha: { from: 0.9, to: 1 },
+        scale: { from: 1, to: 1.1 },
+        duration: 500,
+        yoyo: true,
+        repeat: -1
+      });
+    } else if (this.centerLabel) {
+      this.scene.tweens.killTweensOf(this.centerLabel);
+      this.centerLabel.setAlpha(0.9);
+      this.centerLabel.setScale(1);
     }
   }
 
@@ -251,6 +298,17 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
       finalSymbol,
       sideSymbols[1]
     ];
+
+    // Highlight center reel frame during spin
+    if (this.reelFrames[1]) {
+      this.scene.tweens.add({
+        targets: this.reelFrames[1],
+        alpha: { from: 1, to: 0.5 },
+        duration: 200,
+        yoyo: true,
+        repeat: -1
+      });
+    }
 
     this.reels.forEach((reel, index) => {
       const duration = 850 + index * 300;
@@ -276,6 +334,12 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
               duration: 130,
               yoyo: true,
               onComplete: () => {
+                // Stop center frame highlight
+                if (this.reelFrames[1]) {
+                  this.scene.tweens.killTweensOf(this.reelFrames[1]);
+                  this.reelFrames[1].setAlpha(1);
+                }
+
                 this.setSpinningState(false);
 
                 if (typeof onComplete === 'function') {

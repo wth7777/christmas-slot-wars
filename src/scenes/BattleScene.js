@@ -40,6 +40,10 @@ export class BattleScene extends Phaser.Scene {
 
     this.laneY = 250;
 
+    // Camera follow state
+    this.cameraFollowTarget = null;
+    this.cameraFollowSpeed = 0.08; // Smooth follow speed
+
     // Camera drag state
     this.isDraggingCamera = false;
     this.dragStartX = 0;
@@ -147,6 +151,20 @@ export class BattleScene extends Phaser.Scene {
       // Third pass to be safe
       setTimeout(() => this.forceLayoutRefresh(), 600);
     });
+
+    // Also listen to visualViewport for mobile browser UI changes (address bar, etc.)
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        if (this._layoutInitialized) {
+          this.forceLayoutRefresh();
+        }
+      });
+      window.visualViewport.addEventListener('scroll', () => {
+        if (this._layoutInitialized) {
+          this.forceLayoutRefresh();
+        }
+      });
+    }
 
     // Initialize slot machines (for AI rolling only)
     this.slot = new SlotMachine(this);
@@ -445,16 +463,16 @@ export class BattleScene extends Phaser.Scene {
 
   repositionOverlays() {
     if (!this.layout) return;
-    const { width, height, battlefield } = this.layout;
+    const { width, height, battlefield, slotMachine } = this.layout;
 
-    // Status text above battlefield
+    // Status text above battlefield (below slot machine)
     if (this.statusText) {
-      this.statusText.setPosition(width / 2, battlefield.y + 16);
+      this.statusText.setPosition(width / 2, slotMachine.y + slotMachine.height / 2 + 16);
     }
 
-    // Result overlay centered in battlefield
+    // Result overlay centered ABOVE slot machine (not in battlefield)
     if (this.resultOverlay) {
-      this.resultOverlay.setPosition(width / 2, battlefield.y + battlefield.height / 2);
+      this.resultOverlay.setPosition(width / 2, slotMachine.y - slotMachine.height / 2 - 20);
     }
 
     // Frontline text in world coordinates (center of world)
@@ -491,7 +509,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemyGoldText = this.add.text(0, 0, '').setOrigin(1, 0.5).setDepth(100);
     this.enemyCount = this.add.text(0, 0, '').setOrigin(1, 0.5).setDepth(100);
     this.slotName = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
-    this.slotOdds = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
+    this.slotOdds = this.add.text(0, 0, '').setDepth(100);
     this.enemySlotName = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
     this.enemySlotOdds = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
     this.statusText = this.add.text(0, 0, '', { fontSize: '16px', color: '#173d32', fontStyle: 'bold', stroke: '#ffffff', strokeThickness: 3 }).setOrigin(0.5).setDepth(100);
@@ -771,6 +789,50 @@ export class BattleScene extends Phaser.Scene {
 
     this.updateHud();
 
+    // ========== CAMERA FOLLOW LOGIC ==========
+    // Follow the battle frontline - midpoint between leading player and enemy units
+    if (this.units.length > 0) {
+      const aliveUnits = this.units.filter(u => u.alive);
+      if (aliveUnits.length > 0) {
+        const playerUnits = aliveUnits.filter(u => u.team === 'player');
+        const enemyUnits = aliveUnits.filter(u => u.team === 'enemy');
+
+        if (playerUnits.length > 0 && enemyUnits.length > 0) {
+          // Find frontline: rightmost player unit and leftmost enemy unit
+          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
+          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
+          
+          // Frontline is midpoint between opposing front lines
+          const frontlineX = (rightmostPlayer.x + leftmostEnemy.x) / 2;
+          this.cameraFollowTarget = frontlineX;
+        } else if (playerUnits.length > 0) {
+          // Only player units alive - follow rightmost player
+          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
+          this.cameraFollowTarget = Math.min(rightmostPlayer.x + 300, this.battleWorldRight - this.battlefieldCamera.width / 2);
+        } else if (enemyUnits.length > 0) {
+          // Only enemy units alive - follow leftmost enemy
+          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
+          this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
+        }
+      }
+
+      }
+    // Smooth camera follow
+    if (this.cameraFollowTarget !== null && !this.isDraggingCamera) {
+      const targetScrollX = this.cameraFollowTarget - this.battlefieldCamera.width / 2;
+      const clampedTarget = Phaser.Math.Clamp(
+        targetScrollX,
+        this.battleWorldLeft,
+        this.battleWorldRight - this.battlefieldCamera.width
+      );
+      // Smooth interpolation
+      this.battlefieldCamera.scrollX = Phaser.Math.Linear(
+        this.battlefieldCamera.scrollX,
+        clampedTarget,
+        this.cameraFollowSpeed
+      );
+    }
+
     // Update minimap with current unit positions
     if (this.minimap) {
       this.minimap.draw(this.units, this.playerBaseX, this.enemyBaseX, this.battlefieldCamera);
@@ -806,6 +868,7 @@ export class BattleScene extends Phaser.Scene {
     this.playerSpinInProgress = false;
     this.aiSpawnPending = false;
     this.pendingAIUnit = null;
+    this.cameraFollowTarget = null;
 
     this.autoButton.txt.setText('AUTO: OFF');
     this.resultOverlay.setVisible(false);
