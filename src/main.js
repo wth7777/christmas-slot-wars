@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { BootScene } from './scenes/BootScene.js';
 import { BattleScene } from './scenes/BattleScene.js';
 
 const config = {
@@ -18,11 +17,16 @@ const config = {
   },
   render: { antialias: true, pixelArt: false },
   physics: { default: 'arcade', arcade: { debug: false } },
-  scene: [BootScene, BattleScene]
+  scene: [BattleScene]
 };
 
 const game = new Phaser.Game(config);
 window.game = game;
+
+// Explicitly start the scene to ensure it's in the scene manager
+game.events.once('ready', () => {
+  game.scene.start('BattleScene');
+});
 
 // Handle resize for responsive layout
 game.scale.on('resize', (gameSize, baseSize, displaySize, resolution) => {

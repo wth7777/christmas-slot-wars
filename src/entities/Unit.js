@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { getCounterMultiplier } from '../data/units.js';
 
 export class Unit {
   constructor(scene, team, definition, x, y, worldLeft = 0, worldRight = 2400) {
@@ -14,6 +15,7 @@ export class Unit {
     this.worldLeft = worldLeft;
     this.worldRight = worldRight;
     this.radius = definition.role === 'tank' || definition.role === 'elite' ? 19 : 15;
+    this.counterType = definition.counterType ?? 'melee';
     this.container = scene.add.container(x, y);
     this.body = scene.add.circle(0, 0, this.radius, team === 'player' ? 0x2eaa70 : 0xc7474d, 1)
       .setStrokeStyle(3, 0xffffff, 0.9);
@@ -61,14 +63,47 @@ export class Unit {
 
   attack(target) {
     if (!target?.alive) return;
+    
+    // Calculate counter multiplier
+    const multiplier = getCounterMultiplier(this.counterType, target.counterType);
+    const finalDamage = Math.round(this.definition.damage * multiplier);
+    
     const color = this.definition.projectile ? 0x8deaff : 0xffdf8a;
     const projectile = this.scene.add.circle(this.x, this.y - 5, this.definition.projectile ? 5 : 3, color);
     projectile.setDepth(20);
+    
+    // Show counter indicator
+    if (multiplier > 1.0) {
+      const counterText = this.scene.add.text(this.x, this.y - 25, '⚡ SUPER EFFECTIVE!', {
+        fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ffff00',
+        stroke: '#000000', strokeThickness: 3
+      }).setOrigin(0.5).setDepth(25);
+      this.scene.tweens.add({
+        targets: counterText,
+        y: this.y - 50,
+        alpha: 0,
+        duration: 800,
+        onComplete: () => counterText.destroy()
+      });
+    } else if (multiplier < 1.0) {
+      const counterText = this.scene.add.text(this.x, this.y - 25, '🛡 RESISTED', {
+        fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ff8888',
+        stroke: '#000000', strokeThickness: 3
+      }).setOrigin(0.5).setDepth(25);
+      this.scene.tweens.add({
+        targets: counterText,
+        y: this.y - 50,
+        alpha: 0,
+        duration: 800,
+        onComplete: () => counterText.destroy()
+      });
+    }
+    
     this.scene.tweens.add({
       targets: projectile, x: target.x, y: target.y - 4, duration: 180,
       onComplete: () => {
         projectile.destroy();
-        target.takeDamage(this.definition.damage);
+        target.takeDamage(finalDamage);
       }
     });
     this.scene.tweens.add({

@@ -5,6 +5,9 @@ export const BALANCE = {
   startingGold: 8,
   goldPerSecond: 1.5,
   maxGold: 30,
+  startingMana: 4,
+  manaPerSecond: 0.8,
+  maxMana: 20,
   // Spawn positions
   playerSpawnX: 115,
   enemySpawnX: 845,
