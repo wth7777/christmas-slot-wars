@@ -4,7 +4,6 @@ import { UNITS, rollUnit } from '../data/units.js';
 import { SlotMachine } from '../systems/SlotMachine.js';
 import SlotMachineView from '../ui/SlotMachineView.js';
 import BattleMinimap from '../ui/BattleMinimap.js';
-import UnitSelectionPanel from '../ui/UnitSelectionPanel.js';
 import { Unit } from '../entities/Unit.js';
 
 // Camera control modes
@@ -19,8 +18,6 @@ export class BattleScene extends Phaser.Scene {
     this.units = [];
     this.playerGold = BALANCE.startingGold;
     this.enemyGold = BALANCE.startingGold;
-    this.playerMana = BALANCE.startingMana;
-    this.enemyMana = BALANCE.startingMana;
     this.lastPlayerSpawn = 0;
     this.lastEnemySpawn = 0;
     this.auto = false;
@@ -70,10 +67,8 @@ export class BattleScene extends Phaser.Scene {
     this.hudBg = null;
     this.titleText = null;
     this.goldText = null;
-    this.manaText = null;
     this.playerCount = null;
     this.enemyGoldText = null;
-    this.enemyManaText = null;
     this.enemyCount = null;
     this.slotName = null;
     this.slotOdds = null;
@@ -86,7 +81,6 @@ export class BattleScene extends Phaser.Scene {
     this.resultText = null;
     this.resultSub = null;
     this.slotMachineView = null;
-    this.unitSelectionPanel = null;
     this.minimap = null;
 
     // Camera references
@@ -144,9 +138,6 @@ export class BattleScene extends Phaser.Scene {
     // Create slot machine view (screen coordinates, fixed) - on UI camera
     this.createSlotMachineView();
 
-    // Create unit selection panel (Miragine War style direct selection)
-    this.createUnitSelectionPanel();
-
     // Create minimap (screen coordinates, fixed) - on UI camera
     this.createMinimap();
 
@@ -194,7 +185,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-R', () => this.resetBattle());
 
     this.updateHud();
-    this.statusText.setText('Tap unit icons or SPIN to recruit!');
+    this.statusText.setText('Press SPACE or SPIN to recruit!');
   }
 
   scheduleLayoutRefresh(delayMs) {
@@ -209,14 +200,13 @@ export class BattleScene extends Phaser.Scene {
   setupCameraIgnore() {
     // Battlefield camera ignores UI elements
     const uiElements = [
-      this.hudBg, this.titleText, this.goldText, this.manaText, this.playerCount,
-      this.enemyGoldText, this.enemyManaText, this.enemyCount, this.slotName, this.slotOdds,
+      this.hudBg, this.titleText, this.goldText, this.playerCount,
+      this.enemyGoldText, this.enemyCount, this.slotName, this.slotOdds,
       this.enemySlotName, this.enemySlotOdds, this.statusText,
       this.autoButton?.bg, this.autoButton?.txt,
       this.resetButton?.bg, this.resetButton?.txt,
       this.resultOverlay,
       this.slotMachineView,
-      this.unitSelectionPanel,
       this.minimap?.graphics,
       this.minimap?.hitZone
     ].filter(Boolean);
@@ -264,7 +254,6 @@ export class BattleScene extends Phaser.Scene {
       orientation: width > height ? 'landscape' : 'portrait',
       hud: this.layout.hud,
       slotMachine: this.layout.slotMachine,
-      unitSelection: this.layout.unitSelection,
       battlefield: this.layout.battlefield,
       minimap: this.layout.minimap,
       cameraViewport: this.layout.cameraViewport,
@@ -281,7 +270,6 @@ export class BattleScene extends Phaser.Scene {
     const sections = [
       { name: 'hud', bounds: this.layout.hud },
       { name: 'slotMachine', bounds: this.layout.slotMachine },
-      { name: 'unitSelection', bounds: this.layout.unitSelection },
       { name: 'battlefield', bounds: this.layout.battlefield },
       { name: 'minimap', bounds: this.layout.minimap }
     ];
@@ -298,23 +286,20 @@ export class BattleScene extends Phaser.Scene {
     const gap = 8;
 
     let hudHeight = Math.min(50, Math.max(40, height * 0.11));
-    let slotHeight = Math.min(120, Math.max(100, height * 0.28));
-    let unitSelHeight = Math.min(80, Math.max(60, height * 0.18));
+    let slotHeight = Math.min(140, Math.max(110, height * 0.32));
     let minimapHeight = Math.min(55, Math.max(45, height * 0.13));
 
-    const totalFixed = hudHeight + slotHeight + unitSelHeight + minimapHeight + 12;
+    const totalFixed = hudHeight + slotHeight + minimapHeight + 12;
 
     if (totalFixed > height * 0.9) {
       const scale = (height * 0.9) / totalFixed;
       hudHeight = Math.max(36, hudHeight * scale);
-      slotHeight = Math.max(90, slotHeight * scale);
-      unitSelHeight = Math.max(50, unitSelHeight * scale);
+      slotHeight = Math.max(100, slotHeight * scale);
       minimapHeight = Math.max(40, minimapHeight * scale);
     }
 
     const slotTop = hudHeight + 4;
-    const unitSelTop = slotTop + slotHeight + 4;
-    const battleY = unitSelTop + unitSelHeight + 8;
+    const battleY = slotTop + slotHeight + 8;
     const battleH = Math.max(180, height - battleY - minimapHeight);
 
     return {
@@ -322,8 +307,7 @@ export class BattleScene extends Phaser.Scene {
       height,
       isLandscape: true,
       hud: { x: 0, y: 0, width, height: hudHeight },
-      slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(380, width * 0.88), height: slotHeight },
-      unitSelection: { x: width / 2, y: unitSelTop + unitSelHeight / 2, width: Math.min(500, width * 0.95), height: unitSelHeight },
+      slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(420, width * 0.9), height: slotHeight },
       battlefield: { x: 0, y: battleY, width, height: Math.max(180, height - battleY - minimapHeight) },
       minimap: { x: 0, y: height - minimapHeight, width, height: minimapHeight },
       cameraViewport: { x: 0, y: battleY, width, height: battleH }
@@ -334,23 +318,20 @@ export class BattleScene extends Phaser.Scene {
     const gap = 8;
 
     let hudHeight = Math.min(80, Math.max(60, height * 0.09));
-    let slotHeight = Math.min(170, Math.max(140, height * 0.19));
-    let unitSelHeight = Math.min(120, Math.max(90, height * 0.15));
+    let slotHeight = Math.min(200, Math.max(160, height * 0.23));
     let minimapHeight = Math.min(55, Math.max(45, height * 0.06));
 
-    const totalFixed = hudHeight + slotHeight + unitSelHeight + minimapHeight + 12;
+    const totalFixed = hudHeight + slotHeight + minimapHeight + 12;
 
     if (totalFixed > height * 0.88) {
       const scale = (height * 0.88) / totalFixed;
       hudHeight = Math.max(50, hudHeight * scale);
-      slotHeight = Math.max(120, slotHeight * scale);
-      unitSelHeight = Math.max(70, unitSelHeight * scale);
+      slotHeight = Math.max(140, slotHeight * scale);
       minimapHeight = Math.max(40, minimapHeight * scale);
     }
 
     const slotTop = hudHeight + 4;
-    const unitSelTop = slotTop + slotHeight + 4;
-    const battleY = unitSelTop + unitSelHeight + 8;
+    const battleY = slotTop + slotHeight + 8;
     const battleH = Math.max(200, height - battleY - minimapHeight);
 
     return {
@@ -358,8 +339,7 @@ export class BattleScene extends Phaser.Scene {
       height,
       isLandscape: false,
       hud: { x: 0, y: 0, width, height: hudHeight },
-      slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(400, width * 0.95), height: slotHeight },
-      unitSelection: { x: width / 2, y: unitSelTop + unitSelHeight / 2, width: Math.min(500, width * 0.95), height: unitSelHeight },
+      slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(450, width * 0.95), height: slotHeight },
       battlefield: { x: 0, y: battleY, width, height: Math.max(200, height - battleY - minimapHeight) },
       minimap: { x: 0, y: height - minimapHeight, width, height: minimapHeight },
       cameraViewport: { x: 0, y: battleY, width, height: battleH }
@@ -417,7 +397,7 @@ export class BattleScene extends Phaser.Scene {
   repositionUI() {
     if (!this.layout) return;
 
-    const { hud, slotMachine, unitSelection, battlefield, minimap } = this.layout;
+    const { hud, slotMachine, battlefield, minimap } = this.layout;
 
     if (this.fullScreenBg) {
       this.fullScreenBg.setDisplaySize(this.scale.width, this.scale.height);
@@ -428,11 +408,6 @@ export class BattleScene extends Phaser.Scene {
     if (this.slotMachineView) {
       this.slotMachineView.resize(slotMachine.width, slotMachine.height, this.layout.isLandscape);
       this.slotMachineView.setPosition(slotMachine.x, slotMachine.y);
-    }
-
-    if (this.unitSelectionPanel) {
-      this.unitSelectionPanel.resize(unitSelection.width, unitSelection.height, this.layout.isLandscape);
-      this.unitSelectionPanel.setPosition(unitSelection.x, unitSelection.y);
     }
 
     if (this.minimap) {
@@ -466,18 +441,15 @@ export class BattleScene extends Phaser.Scene {
   }
 
   repositionHUDLandscape(hud, leftX, rightX, centerX) {
-    const goldY = hud.height * 0.20;
-    const manaY = hud.height * 0.38;
-    const countY = hud.height * 0.56;
+    const goldY = hud.height * 0.25;
+    const countY = hud.height * 0.50;
     const slotInfoY = hud.height * 0.35;
     const btnY = hud.height * 0.72;
 
     if (this.goldText) this.goldText.setPosition(leftX, goldY).setFontSize(`${Math.max(11, Math.min(16, hud.height * 0.3))}px`).setOrigin(0, 0.5);
-    if (this.manaText) this.manaText.setPosition(leftX, manaY).setFontSize(`${Math.max(10, Math.min(14, hud.height * 0.25))}px`).setOrigin(0, 0.5);
     if (this.playerCount) this.playerCount.setPosition(leftX, countY).setFontSize(`${Math.max(9, Math.min(12, hud.height * 0.2))}px`).setOrigin(0, 0.5);
 
     if (this.enemyGoldText) this.enemyGoldText.setPosition(rightX, goldY).setFontSize(`${Math.max(11, Math.min(16, hud.height * 0.3))}px`).setOrigin(1, 0.5);
-    if (this.enemyManaText) this.enemyManaText.setPosition(rightX, manaY).setFontSize(`${Math.max(10, Math.min(14, hud.height * 0.25))}px`).setOrigin(1, 0.5);
     if (this.enemyCount) this.enemyCount.setPosition(rightX, countY).setFontSize(`${Math.max(9, Math.min(12, hud.height * 0.2))}px`).setOrigin(1, 0.5);
 
     if (this.slotName) this.slotName.setPosition(centerX, slotInfoY).setFontSize(`${Math.max(10, Math.min(14, hud.height * 0.25))}px`);
@@ -501,9 +473,8 @@ export class BattleScene extends Phaser.Scene {
 
   repositionHUDPortrait(hud, leftX, rightX, centerX) {
     const titleY = hud.height * 0.10;
-    const goldY = hud.height * 0.25;
-    const manaY = hud.height * 0.40;
-    const countY = hud.height * 0.55;
+    const goldY = hud.height * 0.30;
+    const countY = hud.height * 0.50;
     const slotInfoY = hud.height * 0.35;
     const btnY = hud.height * 0.82;
 
@@ -513,11 +484,9 @@ export class BattleScene extends Phaser.Scene {
     }
 
     if (this.goldText) this.goldText.setPosition(leftX, goldY).setFontSize(`${Math.max(12, Math.min(18, hud.height * 0.25))}px`).setOrigin(0, 0.5);
-    if (this.manaText) this.manaText.setPosition(leftX, manaY).setFontSize(`${Math.max(11, Math.min(16, hud.height * 0.22))}px`).setOrigin(0, 0.5);
     if (this.playerCount) this.playerCount.setPosition(leftX, countY).setFontSize(`${Math.max(10, Math.min(14, hud.height * 0.18))}px`).setOrigin(0, 0.5);
 
     if (this.enemyGoldText) this.enemyGoldText.setPosition(rightX, goldY).setFontSize(`${Math.max(12, Math.min(18, hud.height * 0.25))}px`).setOrigin(1, 0.5);
-    if (this.enemyManaText) this.enemyManaText.setPosition(rightX, manaY).setFontSize(`${Math.max(11, Math.min(16, hud.height * 0.22))}px`).setOrigin(1, 0.5);
     if (this.enemyCount) this.enemyCount.setPosition(rightX, countY).setFontSize(`${Math.max(10, Math.min(14, hud.height * 0.18))}px`).setOrigin(1, 0.5);
 
     if (this.slotName) this.slotName.setPosition(centerX, slotInfoY).setFontSize(`${Math.max(11, Math.min(16, hud.height * 0.22))}px`);
@@ -579,10 +548,8 @@ export class BattleScene extends Phaser.Scene {
 
   createHud() {
     this.goldText = this.add.text(0, 0, '').setOrigin(0, 0.5).setDepth(100);
-    this.manaText = this.add.text(0, 0, '').setOrigin(0, 0.5).setDepth(100);
     this.playerCount = this.add.text(0, 0, '').setOrigin(0, 0.5).setDepth(100);
     this.enemyGoldText = this.add.text(0, 0, '').setOrigin(1, 0.5).setDepth(100);
-    this.enemyManaText = this.add.text(0, 0, '').setOrigin(1, 0.5).setDepth(100);
     this.enemyCount = this.add.text(0, 0, '').setOrigin(1, 0.5).setDepth(100);
     this.slotName = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
     this.slotOdds = this.add.text(0, 0, '').setDepth(100);
@@ -619,18 +586,6 @@ export class BattleScene extends Phaser.Scene {
     this.slotMachineView.setSpinCallback(() => this.startPlayerSpin());
   }
 
-  createUnitSelectionPanel() {
-    const { unitSelection } = this.layout;
-    this.unitSelectionPanel = new UnitSelectionPanel(this, unitSelection.x, unitSelection.y, {
-      width: unitSelection.width,
-      height: unitSelection.height,
-      isLandscape: this.layout.isLandscape,
-      units: UNITS
-    });
-    this.unitSelectionPanel.setDepth(150);
-    this.unitSelectionPanel.onUnitSelect = (unit) => this.spawnPlayerUnitDirect(unit);
-  }
-
   createMinimap() {
     const { minimap } = this.layout;
     this.minimap = new BattleMinimap(this, minimap.x, minimap.y, minimap.width, minimap.height, this.battleWorldWidth, this.battlefieldCamera);
@@ -645,7 +600,6 @@ export class BattleScene extends Phaser.Scene {
           pointer.x >= battlefield.x && pointer.x <= battlefield.x + battlefield.width) {
         const minimap = this.layout.minimap;
         const slotMachine = this.layout.slotMachine;
-        const unitSelection = this.layout.unitSelection;
         
         const overMinimap = pointer.y >= minimap.y && pointer.y <= minimap.y + minimap.height &&
                            pointer.x >= minimap.x && pointer.x <= minimap.x + minimap.width;
@@ -653,12 +607,8 @@ export class BattleScene extends Phaser.Scene {
                                pointer.y <= (slotMachine.y + slotMachine.height / 2) &&
                                pointer.x >= (slotMachine.x - slotMachine.width / 2) && 
                                pointer.x <= (slotMachine.x + slotMachine.width / 2);
-        const overUnitSelection = pointer.y >= (unitSelection.y - unitSelection.height / 2) && 
-                               pointer.y <= (unitSelection.y + unitSelection.height / 2) &&
-                               pointer.x >= (unitSelection.x - unitSelection.width / 2) && 
-                               pointer.x <= (unitSelection.x + unitSelection.width / 2);
         
-        if (!overMinimap && !overSlotMachine && !overUnitSelection) {
+        if (!overMinimap && !overSlotMachine) {
           this.enterManualMode();
           this.isDraggingCamera = true;
           this.dragStartX = pointer.x;
@@ -801,28 +751,6 @@ export class BattleScene extends Phaser.Scene {
     this.grantAISpawnOpportunity();
   }
 
-  spawnPlayerUnitDirect(unit) {
-    if (this.gameOver) return;
-    
-    // Check gold cost
-    if (this.playerGold < unit.cost) {
-      this.statusText.setText(`Not enough gold for ${unit.name}!`);
-      return;
-    }
-
-    // Check mana cost
-    if (this.playerMana < (unit.manaCost || 0)) {
-      this.statusText.setText(`Not enough mana for ${unit.name}!`);
-      return;
-    }
-
-    this.playerGold -= unit.cost;
-    this.playerMana -= (unit.manaCost || 0);
-    this.spawnPlayerUnit(unit);
-    this.statusText.setText(`${unit.emoji} ${unit.name} joined your army!`);
-    this.updateHud();
-  }
-
   grantAISpawnOpportunity() {
     if (this.aiSpawnPending) return;
     this.pendingAIUnit = rollUnit();
@@ -838,7 +766,6 @@ export class BattleScene extends Phaser.Scene {
     if (this.enemyGold < unit.cost) return;
 
     this.enemyGold -= unit.cost;
-    this.enemyMana -= (unit.manaCost || 0);
     this.spawnEnemyUnit(unit);
     this.aiSpawnPending = false;
     this.pendingAIUnit = null;
@@ -870,10 +797,7 @@ export class BattleScene extends Phaser.Scene {
 
   updateHud() {
     this.goldText?.setText(`🪙 ${Math.floor(this.playerGold)}`);
-    this.manaText?.setText(`💙 ${Math.floor(this.playerMana)}`);
-    this.playerCount?.setText(`Your units: ${this.units.filter(u => u.alive && u.team === 'player').length}`);
     this.enemyGoldText?.setText(`🪙 ${Math.floor(this.enemyGold)}`);
-    this.enemyManaText?.setText(`💙 ${Math.floor(this.enemyMana)}`);
     this.playerCount?.setText(`Your units: ${this.units.filter(u => u.alive && u.team === 'player').length}`);
     this.enemyCount?.setText(`Enemy units: ${this.units.filter(u => u.alive && u.team === 'enemy').length}`);
   }
@@ -894,8 +818,6 @@ export class BattleScene extends Phaser.Scene {
     // Symmetric economy
     this.playerGold = Math.min(BALANCE.maxGold, this.playerGold + BALANCE.goldPerSecond * delta / 1000);
     this.enemyGold = Math.min(BALANCE.maxGold, this.enemyGold + BALANCE.goldPerSecond * delta / 1000);
-    this.playerMana = Math.min(BALANCE.maxMana, this.playerMana + BALANCE.manaPerSecond * delta / 1000);
-    this.enemyMana = Math.min(BALANCE.maxMana, this.enemyMana + BALANCE.manaPerSecond * delta / 1000);
 
     // Try AI spawn if gold became available
     if (this.aiSpawnPending) {
@@ -987,8 +909,6 @@ export class BattleScene extends Phaser.Scene {
     this.units = [];
     this.playerGold = BALANCE.startingGold;
     this.enemyGold = BALANCE.startingGold;
-    this.playerMana = BALANCE.startingMana;
-    this.enemyMana = BALANCE.startingMana;
     this.lastPlayerSpawn = 0;
     this.lastEnemySpawn = 0;
     this.auto = false;
@@ -1007,7 +927,7 @@ export class BattleScene extends Phaser.Scene {
     this.slotOdds.setText('The slot decides your next recruit');
     this.enemySlotName.setText('🎰 Waiting...');
     this.enemySlotOdds.setText('AI rolls same slot machine');
-    this.statusText.setText('Tap unit icons or SPIN to recruit!');
+    this.statusText.setText('Press SPACE or SPIN to recruit!');
 
     if (this.slotMachineView) {
       this.slotMachineView.setSpinningState(false);
@@ -1021,7 +941,6 @@ export class BattleScene extends Phaser.Scene {
     this.slot?.destroy();
     this.enemySlot?.destroy();
     this.slotMachineView?.destroy();
-    this.unitSelectionPanel?.destroy();
     this.minimap?.destroy();
     this.events.removeAllListeners();
   }
