@@ -891,6 +891,11 @@ export class BattleScene extends Phaser.Scene {
       this.cameraFollowTarget = null;
     }
 
+    // Exit manual mode if pointer is not down (fallback for pointerup events that don't fire)
+    if (this.cameraMode === CameraMode.MANUAL && !this.input.activePointer.isDown) {
+      this.exitManualMode();
+    }
+
     // Smooth camera follow (only in AUTO_FOLLOW mode, not dragging)
     if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.cameraFollowTarget !== null && !this.isDraggingCamera) {
       const targetScrollX = this.cameraFollowTarget - this.battlefieldCamera.width / 2;
