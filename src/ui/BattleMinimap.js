@@ -1,0 +1,128 @@
+import Phaser from 'phaser';
+
+export default class BattleMinimap {
+  constructor(scene, x, y, width, height, worldWidth) {
+    this.scene = scene;
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+    this.worldWidth = worldWidth;
+
+    this.graphics = scene.add.graphics();
+    this.graphics.setScrollFactor(0);
+    this.graphics.setDepth(500);
+
+    // Interactive hit area for camera control via minimap
+    this.hitZone = scene.add.zone(x, y, width, height)
+      .setOrigin(0)
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0)
+      .setDepth(501);
+
+    this.hitZone.on('pointerdown', (pointer) => {
+      this.onMinimapPointerDown(pointer);
+    });
+
+    this.hitZone.on('pointermove', (pointer) => {
+      if (pointer.isDown) {
+        this.onMinimapPointerMove(pointer);
+      }
+    });
+  }
+
+  onMinimapPointerDown(pointer) {
+    const worldX = this.minimapToWorldX(pointer.x);
+    this.scrollCameraTo(worldX);
+  }
+
+  onMinimapPointerMove(pointer) {
+    const worldX = this.minimapToWorldX(pointer.x);
+    this.scrollCameraTo(worldX);
+  }
+
+  minimapToWorldX(screenX) {
+    const localX = screenX - this.x;
+    return (localX / this.width) * this.worldWidth;
+  }
+
+  scrollCameraTo(worldX) {
+    const camera = this.scene.cameras.main;
+    const targetScrollX = worldX - camera.width / 2;
+    camera.scrollX = Phaser.Math.Clamp(
+      targetScrollX,
+      0,
+      this.worldWidth - camera.width
+    );
+  }
+
+  worldToMinimapX(worldX) {
+    return this.x + (worldX / this.worldWidth) * this.width;
+  }
+
+  draw(units, playerBaseX, enemyBaseX, camera) {
+    const g = this.graphics;
+    g.clear();
+
+    // Background
+    g.fillStyle(0x1a1a2e, 0.9);
+    g.fillRect(this.x, this.y, this.width, this.height);
+
+    // Border
+    g.lineStyle(2, 0xd8bd69, 1);
+    g.strokeRect(this.x, this.y, this.width, this.height);
+
+    // Bases
+    this.drawBase(playerBaseX, 0x33cc66);
+    this.drawBase(enemyBaseX, 0xff4444);
+
+    // Units
+    for (const unit of units) {
+      if (!unit.alive) continue;
+      const mapX = this.worldToMinimapX(unit.x);
+      const color = unit.team === 'player' ? 0x33cc66 : 0xff4444;
+
+      g.fillStyle(color, 1);
+      g.fillCircle(mapX, this.y + this.height / 2, 3);
+    }
+
+    // Main camera viewing window
+    const viewX = this.worldToMinimapX(camera.scrollX);
+    const viewWidth = (camera.width / this.worldWidth) * this.width;
+
+    g.lineStyle(2, 0xffffff, 0.8);
+    g.strokeRect(viewX, this.y, viewWidth, this.height);
+
+    // Semi-transparent fill for camera view
+    g.fillStyle(0xffffff, 0.1);
+    g.fillRect(viewX, this.y, viewWidth, this.height);
+  }
+
+  drawBase(worldX, color) {
+    const mapX = this.worldToMinimapX(worldX);
+    this.graphics.fillStyle(color, 1);
+    this.graphics.fillRect(
+      mapX - 4,
+      this.y + 3,
+      8,
+      this.height - 6
+    );
+  }
+
+  setPosition(x, y) {
+    this.x = x;
+    this.y = y;
+    this.hitZone.setPosition(x, y);
+  }
+
+  setSize(width, height) {
+    this.width = width;
+    this.height = height;
+    this.hitZone.setSize(width, height);
+  }
+
+  destroy() {
+    this.hitZone.destroy();
+    this.graphics.destroy();
+  }
+}

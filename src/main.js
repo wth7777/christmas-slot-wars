@@ -28,7 +28,7 @@ window.game = game;
 game.scale.on('resize', (gameSize, baseSize, displaySize, resolution) => {
   const scene = game.scene.getScene('BattleScene');
   if (scene && scene.sys && scene.sys.settings && scene.sys.settings.active) {
-    scene.handleResize(gameSize.width, gameSize.height);
+    scene.handleResize(gameSize);
   }
 });
 

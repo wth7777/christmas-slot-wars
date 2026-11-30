@@ -24,12 +24,14 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
 
     this.isSpinning = false;
     this.symbolTextures = new Map();
+    this.onSpinCallback = null;
 
     scene.add.existing(this);
 
     this.buildCabinet();
     this.buildReels();
     this.buildSpinButton();
+    this.createSpinHitZone();
 
     this.setSize(this.width, this.height);
   }
@@ -130,13 +132,13 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
   buildSpinButton() {
     const buttonY = this.height / 2 - 19;
 
-    const buttonGraphics = this.scene.add.graphics();
-    buttonGraphics.fillStyle(0xc83232, 1);
-    buttonGraphics.fillRoundedRect(-82, buttonY - 15, 164, 34, 12);
-    buttonGraphics.lineStyle(2, 0xf4d58a, 1);
-    buttonGraphics.strokeRoundedRect(-82, buttonY - 15, 164, 34, 12);
+    this.spinButtonBg = this.scene.add.graphics();
+    this.spinButtonBg.fillStyle(0xc83232, 1);
+    this.spinButtonBg.fillRoundedRect(-82, buttonY - 15, 164, 34, 12);
+    this.spinButtonBg.lineStyle(2, 0xf4d58a, 1);
+    this.spinButtonBg.strokeRoundedRect(-82, buttonY - 15, 164, 34, 12);
 
-    this.add(buttonGraphics);
+    this.add(this.spinButtonBg);
 
     this.spinLabel = this.scene.add.text(
       0,
@@ -151,6 +153,39 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     ).setOrigin(0.5);
 
     this.add(this.spinLabel);
+
+    // Store button geometry for hit zone positioning
+    this.spinButtonY = buttonY;
+    this.spinButtonWidth = 164;
+    this.spinButtonHeight = 34;
+  }
+
+  createSpinHitZone() {
+    // Create a dedicated interactive zone for the SPIN button
+    // Positioned relative to container center (0,0)
+    this.spinZone = this.scene.add.zone(
+      0,
+      this.spinButtonY,
+      this.spinButtonWidth,
+      this.spinButtonHeight
+    )
+    .setOrigin(0.5)
+    .setInteractive({ useHandCursor: true })
+    .setScrollFactor(0)
+    .setDepth(1000);
+
+    this.spinZone.on('pointerdown', () => {
+      if (this.isSpinning) return;
+      if (this.onSpinCallback) {
+        this.onSpinCallback();
+      }
+    });
+
+    this.add(this.spinZone);
+  }
+
+  setSpinCallback(callback) {
+    this.onSpinCallback = callback;
   }
 
   getUnitSymbol(unit) {
@@ -182,6 +217,19 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     );
 
     this.spinLabel.setAlpha(spinning ? 0.65 : 1);
+    
+    // Visual feedback on button
+    if (this.spinButtonBg) {
+      this.spinButtonBg.clear();
+      if (spinning) {
+        this.spinButtonBg.fillStyle(0x8a2323, 1);
+      } else {
+        this.spinButtonBg.fillStyle(0xc83232, 1);
+      }
+      this.spinButtonBg.fillRoundedRect(-82, this.spinButtonY - 15, 164, 34, 12);
+      this.spinButtonBg.lineStyle(2, 0xf4d58a, 1);
+      this.spinButtonBg.strokeRoundedRect(-82, this.spinButtonY - 15, 164, 34, 12);
+    }
   }
 
   spin(resultUnit, onComplete) {
@@ -253,6 +301,7 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     this.buildCabinet();
     this.buildReels();
     this.buildSpinButton();
+    this.createSpinHitZone();
 
     this.setSize(width, height);
   }
