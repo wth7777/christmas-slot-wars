@@ -17,6 +17,10 @@ export class Unit {
     this.radius = definition.role === 'tank' || definition.role === 'elite' ? 19 : 15;
     this.counterType = definition.counterType ?? 'melee';
     this.container = scene.add.container(x, y);
+    // Restrict rendering to battlefieldCamera only (not uiCamera) using cameraFilter bitmask
+    if (scene.battlefieldCamera) {
+      this.container.cameraFilter = 1 << scene.battlefieldCamera.id;
+    }
     this.body = scene.add.circle(0, 0, this.radius, team === 'player' ? 0x2eaa70 : 0xc7474d, 1)
       .setStrokeStyle(3, 0xffffff, 0.9);
     this.face = scene.add.text(0, -2, definition.emoji, {
@@ -71,6 +75,10 @@ export class Unit {
     const color = this.definition.projectile ? 0x8deaff : 0xffdf8a;
     const projectile = this.scene.add.circle(this.x, this.y - 5, this.definition.projectile ? 5 : 3, color);
     projectile.setDepth(20);
+    // Restrict projectile to battlefieldCamera only
+    if (this.scene.battlefieldCamera) {
+      projectile.cameraFilter = 1 << this.scene.battlefieldCamera.id;
+    }
     
     // Show counter indicator
     if (multiplier > 1.0) {
@@ -78,6 +86,9 @@ export class Unit {
         fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ffff00',
         stroke: '#000000', strokeThickness: 3
       }).setOrigin(0.5).setDepth(25);
+      if (this.scene.battlefieldCamera) {
+        counterText.cameraFilter = 1 << this.scene.battlefieldCamera.id;
+      }
       this.scene.tweens.add({
         targets: counterText,
         y: this.y - 50,
@@ -90,6 +101,9 @@ export class Unit {
         fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ff8888',
         stroke: '#000000', strokeThickness: 3
       }).setOrigin(0.5).setDepth(25);
+      if (this.scene.battlefieldCamera) {
+        counterText.cameraFilter = 1 << this.scene.battlefieldCamera.id;
+      }
       this.scene.tweens.add({
         targets: counterText,
         y: this.y - 50,
