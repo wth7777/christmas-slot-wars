@@ -49,7 +49,7 @@ export class BattleScene extends Phaser.Scene {
     // Camera control state
     this.cameraMode = CameraMode.AUTO_FOLLOW;
     this.cameraFollowTarget = null;
-    this.cameraFollowSpeed = 0.08;
+    this.cameraFollowSpeed = 0.15;
     this.cameraManualCooldownMs = 2000;
     this.cameraModeChangeTime = 0;
 
@@ -652,10 +652,13 @@ export class BattleScene extends Phaser.Scene {
   }
 
   exitManualMode() {
+    // Exit manual mode, return to auto-follow after cooldown
+    this.cameraMode = CameraMode.AUTO_FOLLOW;
     this.cameraModeChangeTime = this.time.now;
   }
 
   isManualControlActive() {
+    // Manual control is active if in MANUAL mode, OR within cooldown after exiting manual mode
     if (this.cameraMode === CameraMode.MANUAL) return true;
     return this.time.now < this.cameraModeChangeTime + this.cameraManualCooldownMs;
   }
@@ -848,6 +851,26 @@ export class BattleScene extends Phaser.Scene {
     if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.units.length > 0) {
       const aliveUnits = this.units.filter(u => u.alive);
       if (aliveUnits.length > 0) {
+        const playerUnits = aliveUnits.filter(u => u.team === 'player');
+        const enemyUnits = aliveUnits.filter(u => u.team === 'enemy');
+
+        if (playerUnits.length > 0 && enemyUnits.length > 0) {
+          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
+          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
+          const frontlineX = (rightmostPlayer.x + leftmostEnemy.x) / 2;
+          this.cameraFollowTarget = frontlineX;
+        } else if (playerUnits.length > 0) {
+          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
+          this.cameraFollowTarget = Math.min(rightmostPlayer.x + 300, this.battleWorldRight - this.battlefieldCamera.width / 2);
+        } else if (enemyUnits.length > 0) {
+          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
+          this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
+        }
+      }
+    } else if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.units.length > 0) {
+      // Safety: if cameraFollowTarget is null but we have alive units, recalculate
+      const aliveUnits = this.units.filter(u => u.alive);
+      if (aliveUnits.length > 0 && this.cameraFollowTarget === null) {
         const playerUnits = aliveUnits.filter(u => u.team === 'player');
         const enemyUnits = aliveUnits.filter(u => u.team === 'enemy');
 
