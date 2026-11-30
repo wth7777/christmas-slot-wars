@@ -238,16 +238,18 @@ export class BattleScene extends Phaser.Scene {
 
   forceLayoutRefresh() {
     if (!this._layoutInitialized) return;
-    this.scale.refresh();
+    // Do NOT call this.scale.refresh() here - it fires the resize event and causes infinite loop
     this.updateLayout();
     this.repositionUI();
     this.updateCameraViewport();
     // Keep camera looking at the middle of the lane
-    this.cameras.main.scrollX = Phaser.Math.Clamp(
-      this.cameras.main.scrollX,
-      this.battleWorldLeft,
-      this.battleWorldRight - this.cameras.main.width
-    );
+    if (this.cameras?.main) {
+      this.cameras.main.scrollX = Phaser.Math.Clamp(
+        this.cameras.main.scrollX,
+        this.battleWorldLeft,
+        this.battleWorldRight - this.cameras.main.width
+      );
+    }
   }
 
   handleResize(gameSize) {
