@@ -19,18 +19,38 @@ export default class BattleMinimap {
     // Interactive hit area for camera control via minimap
     this.hitZone = scene.add.zone(x, y, width, height)
       .setOrigin(0)
-      .setInteractive({ useHandCursor: true })
+      .setInteractive({ useHandCursor: true, draggable: false })
       .setScrollFactor(0)
       .setDepth(1001);
     this.hitZone.setVisible(true);
 
+    // Make hitZone capture all pointer events to prevent pass-through
     this.hitZone.on('pointerdown', (pointer) => {
+      // Stop propagation so battlefield drag doesn't also trigger
+      if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
+        pointer.event.stopPropagation();
+      }
       this.onMinimapPointerDown(pointer);
     });
 
     this.hitZone.on('pointermove', (pointer) => {
       if (pointer.isDown) {
+        if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
+          pointer.event.stopPropagation();
+        }
         this.onMinimapPointerMove(pointer);
+      }
+    });
+
+    this.hitZone.on('pointerup', (pointer) => {
+      if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
+        pointer.event.stopPropagation();
+      }
+    });
+
+    this.hitZone.on('pointerupoutside', (pointer) => {
+      if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
+        pointer.event.stopPropagation();
       }
     });
 
@@ -55,10 +75,6 @@ export default class BattleMinimap {
     }
   }
 
-  // Also trigger cooldown on pointerdown (already handled by scrollCameraTo)
-  // but ensure pointerup doesn't immediately resume follow
-  // The scene's cameraManualControlUntil handles this
-
   minimapToWorldX(screenX) {
     const localX = screenX - this.x;
     return (localX / this.width) * this.worldWidth;
@@ -75,6 +91,9 @@ export default class BattleMinimap {
     // Trigger manual control cooldown on the scene
     this.scene.cameraManualControlUntil = this.scene.time.now + this.scene.cameraManualCooldownMs;
     this.scene.cameraFollowTarget = null; // Clear follow target so camera stays where user put it
+    
+    // Debug log
+    console.log('[Minimap] scrollCameraTo:', { worldX, targetScrollX, cameraScrollX: camera.scrollX, cameraWidth: camera.width });
   }
 
   worldToMinimapX(worldX) {
@@ -109,7 +128,7 @@ export default class BattleMinimap {
       g.fillCircle(mapX, this.y + this.height / 2, 3);
     }
 
-    // Main camera viewing window
+    // Main camera viewing window - use the ACTUAL battlefield camera scrollX
     const viewX = this.worldToMinimapX(camera.scrollX);
     const viewWidth = (camera.width / this.worldWidth) * this.width;
 

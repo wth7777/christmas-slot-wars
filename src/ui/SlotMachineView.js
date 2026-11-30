@@ -70,8 +70,8 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
       14
     );
 
-    // Reel window background
-    const reelWindowTop = -this.height / 2 + 48;
+    // Reel window background - centered in the cabinet
+    const reelWindowTop = -this.height / 2 + 40;
     const reelWindowHeight = this.isLandscape ? 70 : 88;
     g.fillStyle(0x071b13, 1);
     g.fillRoundedRect(
@@ -91,8 +91,8 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
 
     this.add(g);
 
-    // Title - adjust for landscape
-    const titleY = this.isLandscape ? -this.height / 2 + 18 : -this.height / 2 + 27;
+    // Title - above reel window
+    const titleY = reelWindowTop - 22;
     const titleSize = this.isLandscape ? '14px' : '18px';
     this.title = this.scene.add.text(
       0,
@@ -109,15 +109,19 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     ).setOrigin(0.5);
 
     this.add(this.title);
+
+    // Store reel window bounds for layout reference
+    this.reelWindowTop = reelWindowTop;
+    this.reelWindowHeight = reelWindowHeight;
+    this.reelWindowBottom = reelWindowTop + reelWindowHeight;
   }
 
   buildReels() {
     this.reels = [];
     this.reelFrames = [];
 
-    // Reel area - adjust for landscape
-    const reelWindowTop = -this.height / 2 + 48;
-    const reelWindowHeight = this.isLandscape ? 70 : 88;
+    const reelWindowTop = this.reelWindowTop;
+    const reelWindowHeight = this.reelWindowHeight;
     const reelY = reelWindowTop + reelWindowHeight / 2;
     const spacing = this.width / 3.4;
 
@@ -154,32 +158,27 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
       this.reels.push(reel);
     }
 
-    // Add center reel label - only in portrait or if space allows
-    if (!this.isLandscape) {
-      this.centerLabel = this.scene.add.text(
-        0,
-        -this.height / 2 + 50,
-        '🎯  SELECTED CREATURE  🎯',
-        {
-          fontFamily: 'Arial',
-          fontSize: '14px',
-          fontStyle: 'bold',
-          color: '#ffd700',
-          stroke: '#071b13',
-          strokeThickness: 3
-        }
-      ).setOrigin(0.5).setAlpha(0.9);
-      this.add(this.centerLabel);
-    } else {
-      this.centerLabel = null;
-    }
+    // Add center reel label - below reel window in both orientations
+    this.centerLabel = this.scene.add.text(
+      0,
+      this.reelWindowBottom + 18,
+      '🎯  SELECTED CREATURE  🎯',
+      {
+        fontFamily: 'Arial',
+        fontSize: this.isLandscape ? '12px' : '14px',
+        fontStyle: 'bold',
+        color: '#ffd700',
+        stroke: '#071b13',
+        strokeThickness: 3
+      }
+    ).setOrigin(0.5).setAlpha(0.9);
+    this.add(this.centerLabel);
   }
 
   buildSpinButton() {
-    // SPIN button position: below reels in landscape, at bottom in portrait
-    const buttonY = this.isLandscape 
-      ? -this.height / 2 + 48 + (this.isLandscape ? 70 : 88) + 10  // Below reel window
-      : this.height / 2 - 19;
+    // SPIN button position: BELOW center label with gap
+    const labelBottom = this.reelWindowBottom + 18 + (this.isLandscape ? 8 : 10); // label height approx
+    const buttonY = labelBottom + 20; // gap below label
 
     this.spinButtonBg = this.scene.add.graphics();
     this.spinButtonBg.fillStyle(0xc83232, 1);
@@ -209,6 +208,7 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     this.spinButtonY = buttonY;
     this.spinButtonWidth = btnWidth;
     this.spinButtonHeight = btnHeight;
+    this.buttonBottom = buttonY + btnHeight / 2;
   }
 
   createSpinHitZone() {
@@ -284,7 +284,7 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
       this.spinButtonBg.strokeRoundedRect(-btnWidth / 2, this.spinButtonY - btnHeight / 2, btnWidth, btnHeight, 8);
     }
 
-    // Pulse center label when spinning (portrait only)
+    // Pulse center label when spinning
     if (spinning && this.centerLabel) {
       this.scene.tweens.add({
         targets: this.centerLabel,
