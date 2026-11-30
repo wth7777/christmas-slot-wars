@@ -10,10 +10,10 @@ export default class BattleMinimap {
     this.worldWidth = worldWidth;
     this.visible = true;
 
-    // Graphics for drawing - fixed to screen, high depth above everything
+    // Graphics for drawing - fixed to screen, highest depth
     this.graphics = scene.add.graphics();
     this.graphics.setScrollFactor(0);
-    this.graphics.setDepth(600); // Above HUD (100), slot machine (150), battlefield (0-10)
+    this.graphics.setDepth(1000); // Above HUD (100), slot (150), result overlay (200), battlefield (0-10)
     this.graphics.setVisible(true);
 
     // Interactive hit area for camera control via minimap
@@ -21,7 +21,7 @@ export default class BattleMinimap {
       .setOrigin(0)
       .setInteractive({ useHandCursor: true })
       .setScrollFactor(0)
-      .setDepth(601);
+      .setDepth(1001);
     this.hitZone.setVisible(true);
 
     this.hitZone.on('pointerdown', (pointer) => {
@@ -34,11 +34,11 @@ export default class BattleMinimap {
       }
     });
 
-    // Ensure minimap is always on top by bringing to top on resize
+    // Ensure minimap stays on top by bringing to top on each update
     scene.events.on('postupdate', () => {
       if (this.visible) {
-        this.graphics.setDepth(600);
-        this.hitZone.setDepth(601);
+        this.graphics.setDepth(1000);
+        this.hitZone.setDepth(1001);
       }
     });
   }

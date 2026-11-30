@@ -99,6 +99,10 @@ export class BattleScene extends Phaser.Scene {
     this.updateLayout();
     this._layoutInitialized = true;
 
+    // CRITICAL: Center camera on world middle initially so both bases are visible
+    // World is 2400px wide, viewport will be ~1200px, so center at x=1200
+    this.cameras.main.scrollX = (this.battleWorldWidth - this.cameras.main.width) / 2;
+
     // Draw battlefield (world coordinates)
     this.drawBattlefield();
 
@@ -123,20 +127,6 @@ export class BattleScene extends Phaser.Scene {
       // Third pass to be safe
       setTimeout(() => this.forceLayoutRefresh(), 600);
     });
-
-    // Also listen to visualViewport for mobile browser UI changes (address bar, etc.)
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', () => {
-        if (this._layoutInitialized) {
-          this.forceLayoutRefresh();
-        }
-      });
-      window.visualViewport.addEventListener('scroll', () => {
-        if (this._layoutInitialized) {
-          this.forceLayoutRefresh();
-        }
-      });
-    }
 
     // Initialize slot machines (for AI rolling only)
     this.slot = new SlotMachine(this);
@@ -163,24 +153,10 @@ export class BattleScene extends Phaser.Scene {
     this.statusText.setText('Tap SPIN to recruit your first unit!');
   }
 
-  // Get actual canvas dimensions from visualViewport if available
+  // Use Phaser's scale dimensions directly (RESIZE mode already handles device pixels correctly)
+  // visualViewport * devicePixelRatio double-counts DPR and ignores safe-area padding on #game div
   getCanvasSize() {
-    let width, height;
-    
-    // Prefer visualViewport for mobile browser UI (address bar, etc.)
-    if (window.visualViewport) {
-      width = window.visualViewport.width * window.devicePixelRatio;
-      height = window.visualViewport.height * window.devicePixelRatio;
-    } else {
-      width = this.scale.width;
-      height = this.scale.height;
-    }
-    
-    // Fallback to scale dimensions
-    if (!width || width < 100) width = this.scale.width;
-    if (!height || height < 100) height = this.scale.height;
-    
-    return { width: Math.floor(width), height: Math.floor(height) };
+    return { width: this.scale.width, height: this.scale.height };
   }
 
   updateLayout() {
@@ -202,7 +178,10 @@ export class BattleScene extends Phaser.Scene {
       slotMachine: this.layout.slotMachine,
       battlefield: this.layout.battlefield,
       minimap: this.layout.minimap,
-      cameraViewport: this.layout.cameraViewport
+      cameraViewport: this.layout.cameraViewport,
+      cameraScrollX: this.cameras.main.scrollX,
+      cameraWidth: this.cameras.main.width,
+      cameraHeight: this.cameras.main.height
     });
 
     // Verify all sections fit within canvas
@@ -229,15 +208,15 @@ export class BattleScene extends Phaser.Scene {
     // Landscape: HUD top, slot machine small, GAP, battlefield LARGE, minimap bottom
     // For mobile landscape (e.g., 844x390): compact HUD, smaller slot, large battlefield, visible minimap
     const gap = 8;
-    
+
     // Target heights for ~390px mobile landscape:
     // HUD ~44px, Slot ~100px, Gap 8px, Minimap ~50px, Battlefield = rest
     let hudHeight = Math.min(50, Math.max(40, height * 0.11));
     let slotHeight = Math.min(110, Math.max(90, height * 0.26));
     let minimapHeight = Math.min(55, Math.max(45, height * 0.13));
-    
+
     const totalFixed = hudHeight + slotHeight + minimapHeight + 12; // gap + 4
-    
+
     // Scale down if too tall, prioritize battlefield
     if (totalFixed > height * 0.9) {
       const scale = (height * 0.9) / totalFixed;
@@ -265,15 +244,15 @@ export class BattleScene extends Phaser.Scene {
   calculatePortraitLayout(width, height) {
     // Portrait: Stack vertically - HUD, slot machine (taller), GAP, battlefield, minimap bottom
     const gap = 8;
-    
+
     // Target heights for ~844px portrait:
     // HUD ~80px, Slot ~150px, Gap 8px, Minimap ~50px, Battlefield = rest
     let hudHeight = Math.min(90, Math.max(70, height * 0.10));
     let slotHeight = Math.min(160, Math.max(130, height * 0.18));
     let minimapHeight = Math.min(55, Math.max(45, height * 0.06));
-    
+
     const totalFixed = hudHeight + slotHeight + minimapHeight + 12; // gap + 4
-    
+
     if (totalFixed > height * 0.88) {
       const scale = (height * 0.88) / totalFixed;
       hudHeight = Math.max(60, hudHeight * scale);
@@ -303,7 +282,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateLayout();
     this.repositionUI();
     this.updateCameraViewport();
-    // Keep camera looking at the middle of the lane
+    // Keep camera looking at valid position
     if (this.cameras?.main) {
       this.cameras.main.scrollX = Phaser.Math.Clamp(
         this.cameras.main.scrollX,
@@ -324,7 +303,8 @@ export class BattleScene extends Phaser.Scene {
       width: this.scale.width,
       height: this.scale.height,
       cameraViewport: this.layout.cameraViewport,
-      battlefieldHeight: this.layout.battlefield.height
+      battlefieldHeight: this.layout.battlefield.height,
+      cameraScrollX: this.cameras.main.scrollX
     });
   }
 
@@ -383,7 +363,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.playerCount) this.playerCount.setPosition(leftX, playerCountY).setFontSize(`${Math.max(9, Math.min(13, hud.height * 0.18))}px`);
     if (this.slotName) this.slotName.setPosition(centerX * 0.65, slotInfoY).setFontSize(`${Math.max(11, Math.min(16, hud.height * 0.22))}px`);
     if (this.slotOdds) this.slotOdds.setPosition(centerX * 0.65, hud.height * 0.7).setFontSize(`${Math.max(8, Math.min(10, hud.height * 0.14))}px`);
-    
+
     const spinBtnWidth = Math.max(65, 95 * (hud.width / 960));
     const spinBtnHeight = Math.max(26, 38 * (hud.height / 90));
     if (this.spinButton?.bg) { 
@@ -438,7 +418,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.layout) return;
     const { cameraViewport } = this.layout;
     this.cameras.main.setViewport(cameraViewport.x, cameraViewport.y, cameraViewport.width, cameraViewport.height);
-    
+
     // Update camera width for minimap calculations
     // The camera's display width is the viewport width
   }
@@ -468,7 +448,7 @@ export class BattleScene extends Phaser.Scene {
 
     // HUD background - created once
     this.hudBg = this.add.rectangle(0, 0, 100, 100, 0x09231d, 0.92).setStrokeStyle(2, 0xd8bd69).setScrollFactor(0).setDepth(99);
-    
+
     // Title
     this.titleText = this.add.text(0, 0, '🎄 CHRISTMAS SLOT WARS', {
       fontFamily: 'Georgia, serif', fontSize: '20px', color: '#ffe6a1',
