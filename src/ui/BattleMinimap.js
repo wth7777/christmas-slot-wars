@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 
 export default class BattleMinimap {
-  constructor(scene, x, y, width, height, worldWidth) {
+  constructor(scene, x, y, width, height, worldWidth, battlefieldCamera) {
     this.scene = scene;
     this.x = x;
     this.y = y;
@@ -9,6 +9,9 @@ export default class BattleMinimap {
     this.height = height;
     this.worldWidth = worldWidth;
     this.visible = true;
+
+    // Store reference to the ACTUAL battlefield camera
+    this.battlefieldCamera = battlefieldCamera;
 
     // Graphics for drawing - fixed to screen, highest depth
     this.graphics = scene.add.graphics();
@@ -88,10 +91,9 @@ export default class BattleMinimap {
   }
 
   scrollCameraTo(worldX) {
-    const camera = this.scene.battlefieldCamera;
-    // Center the camera on the target world position
+    // Use the STORED battlefield camera reference directly
+    const camera = this.battlefieldCamera;
     const targetScrollX = worldX - camera.width / 2;
-    // Clamp to world bounds
     camera.scrollX = Phaser.Math.Clamp(
       targetScrollX,
       this.scene.battleWorldLeft,
@@ -141,9 +143,11 @@ export default class BattleMinimap {
       g.fillCircle(mapX, this.y + this.height / 2, 3);
     }
 
-    // Main camera viewing window - ALWAYS derived from actual camera.scrollX
-    const viewX = this.worldToMinimapX(camera.scrollX);
-    const viewWidth = (camera.width / this.worldWidth) * this.width;
+    // Main camera viewing window - ALWAYS derived from the ACTUAL battlefield camera's scrollX
+    // Use the stored reference, not the passed camera parameter (which might be different)
+    const actualCamera = this.battlefieldCamera;
+    const viewX = this.worldToMinimapX(actualCamera.scrollX);
+    const viewWidth = (actualCamera.width / this.worldWidth) * this.width;
 
     g.lineStyle(2, 0xffffff, 0.9);
     g.strokeRect(viewX, this.y, viewWidth, this.height);
