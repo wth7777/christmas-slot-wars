@@ -114,13 +114,14 @@ export class BattleScene extends Phaser.Scene {
     // Set up input handlers
     this.setupInput();
 
-    // Handle orientation change - give browser time to settle
+    // Handle orientation change - give browser time to settle (multiple passes)
     window.addEventListener('orientationchange', () => {
-      setTimeout(() => {
-        if (this._layoutInitialized) {
-          this.handleResize(this.scale);
-        }
-      }, 100);
+      // First quick pass
+      setTimeout(() => this.forceLayoutRefresh(), 50);
+      // Second pass after browser finishes adjusting viewport
+      setTimeout(() => this.forceLayoutRefresh(), 300);
+      // Third pass to be safe
+      setTimeout(() => this.forceLayoutRefresh(), 600);
     });
 
     // Initialize slot machines (for AI rolling only)
@@ -161,57 +162,56 @@ export class BattleScene extends Phaser.Scene {
   }
 
   calculateLandscapeLayout(width, height) {
-    // Landscape: HUD top, slot machine middle, battlefield LARGE, minimap bottom
-    // AGGRESSIVE: Give maximum height to battlefield
-    const minGap = 4;
-    const maxHudHeight = 70;        // Reduced from 100
-    const maxSlotHeight = 160;      // Reduced from 200
-    const maxMinimapHeight = 50;    // Reduced from 70
+    // Landscape: HUD top, slot machine small, GAP, battlefield LARGE, minimap bottom
+    // Slot gets a hard max height so it never overlaps the battle lane
+    const gap = 8;                         // explicit gap under the slot
+    const maxHudHeight = 56;
+    const maxSlotHeight = 120;             // smaller than before
+    const maxMinimapHeight = 40;
 
     // Calculate minimum heights first
-    let hudHeight = Math.min(maxHudHeight, height * 0.10);
-    let slotHeight = Math.min(maxSlotHeight, height * 0.22);
-    let minimapHeight = Math.min(maxMinimapHeight, height * 0.08);
+    let hudHeight = Math.min(maxHudHeight, height * 0.09);
+    let slotHeight = Math.min(maxSlotHeight, height * 0.18);
+    let minimapHeight = Math.min(maxMinimapHeight, height * 0.07);
 
-    const totalFixed = hudHeight + slotHeight + minimapHeight + minGap * 2;
+    const totalFixed = hudHeight + slotHeight + minimapHeight + gap + 4;
     
-    // Scale down if needed, but prioritize keeping battlefield large
-    if (totalFixed > height * 0.9) {
-      const scale = (height * 0.9) / totalFixed;
+    // Scale down if still too tall
+    if (totalFixed > height * 0.88) {
+      const scale = (height * 0.88) / totalFixed;
       hudHeight *= scale;
       slotHeight *= scale;
       minimapHeight *= scale;
     }
 
-    const slotTop = hudHeight + minGap;
-    const battlefieldTop = slotTop + slotHeight + minGap;
-    const minimapTop = height - minimapHeight;
-    const battlefieldHeight = Math.max(180, minimapTop - battlefieldTop);
+    const slotTop = hudHeight + 4;
+    const battleY = slotTop + slotHeight + gap;
+    const battleH = Math.max(200, height - battleY - minimapHeight);
 
     return {
       width,
       height,
       isLandscape: true,
       hud: { x: 0, y: 0, width, height: hudHeight },
-      slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(440, width * 0.9), height: slotHeight },
-      battlefield: { x: 0, y: battlefieldTop, width, height: battlefieldHeight },
-      minimap: { x: 0, y: minimapTop, width, height: minimapHeight },
-      cameraViewport: { x: 0, y: battlefieldTop, width, height: battlefieldHeight }
+      slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(380, width * 0.85), height: slotHeight },
+      battlefield: { x: 0, y: battleY, width, height: battleH },
+      minimap: { x: 0, y: height - minimapHeight, width, height: minimapHeight },
+      cameraViewport: { x: 0, y: battleY, width, height: battleH }
     };
   }
 
   calculatePortraitLayout(width, height) {
-    // Portrait: Stack vertically - HUD, slot machine, battlefield LARGE, minimap bottom
-    const minGap = 4;
-    const maxHudHeight = 80;        // Reduced from 110
-    const maxSlotHeight = 150;      // Reduced from 180
-    const maxMinimapHeight = 45;    // Reduced from 60
+    // Portrait: Stack vertically - HUD, slot machine (taller), GAP, battlefield, minimap bottom
+    const gap = 8;                         // explicit gap under the slot
+    const maxHudHeight = 80;
+    const maxSlotHeight = 150;             // can be taller in portrait
+    const maxMinimapHeight = 45;
 
     let hudHeight = Math.min(maxHudHeight, height * 0.11);
     let slotHeight = Math.min(maxSlotHeight, height * 0.20);
     let minimapHeight = Math.min(maxMinimapHeight, height * 0.07);
 
-    const totalFixed = hudHeight + slotHeight + minimapHeight + minGap * 2;
+    const totalFixed = hudHeight + slotHeight + minimapHeight + gap + 4;
     
     if (totalFixed > height * 0.88) {
       const scale = (height * 0.88) / totalFixed;
@@ -220,10 +220,9 @@ export class BattleScene extends Phaser.Scene {
       minimapHeight *= scale;
     }
 
-    const slotTop = hudHeight + minGap;
-    const battlefieldTop = slotTop + slotHeight + minGap;
-    const minimapTop = height - minimapHeight;
-    const battlefieldHeight = Math.max(200, minimapTop - battlefieldTop);
+    const slotTop = hudHeight + 4;
+    const battleY = slotTop + slotHeight + gap;
+    const battleH = Math.max(200, height - battleY - minimapHeight);
 
     return {
       width,
@@ -231,19 +230,31 @@ export class BattleScene extends Phaser.Scene {
       isLandscape: false,
       hud: { x: 0, y: 0, width, height: hudHeight },
       slotMachine: { x: width / 2, y: slotTop + slotHeight / 2, width: Math.min(400, width * 0.95), height: slotHeight },
-      battlefield: { x: 0, y: battlefieldTop, width, height: battlefieldHeight },
-      minimap: { x: 0, y: minimapTop, width, height: minimapHeight },
-      cameraViewport: { x: 0, y: battlefieldTop, width, height: battlefieldHeight }
+      battlefield: { x: 0, y: battleY, width, height: battleH },
+      minimap: { x: 0, y: height - minimapHeight, width, height: minimapHeight },
+      cameraViewport: { x: 0, y: battleY, width, height: battleH }
     };
+  }
+
+  forceLayoutRefresh() {
+    if (!this._layoutInitialized) return;
+    this.scale.refresh();
+    this.updateLayout();
+    this.repositionUI();
+    this.updateCameraViewport();
+    // Keep camera looking at the middle of the lane
+    this.cameras.main.scrollX = Phaser.Math.Clamp(
+      this.cameras.main.scrollX,
+      this.battleWorldLeft,
+      this.battleWorldRight - this.cameras.main.width
+    );
   }
 
   handleResize(gameSize) {
     // Only process if layout is initialized
     if (!this._layoutInitialized) return;
     
-    this.updateLayout();
-    this.repositionUI();
-    this.updateCameraViewport();
+    this.forceLayoutRefresh();
     
     // Log for debugging
     console.log('[Layout]', {
