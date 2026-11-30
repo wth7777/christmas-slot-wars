@@ -61,7 +61,7 @@ export default class BattleMinimap {
   }
 
   scrollCameraTo(worldX) {
-    const camera = this.scene.cameras.main;
+    const camera = this.scene.battlefieldCamera;
     const targetScrollX = worldX - camera.width / 2;
     camera.scrollX = Phaser.Math.Clamp(
       targetScrollX,

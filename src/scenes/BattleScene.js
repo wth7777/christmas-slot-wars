@@ -70,6 +70,10 @@ export class BattleScene extends Phaser.Scene {
     this.slotMachineView = null;
     this.minimap = null;
 
+    // Camera references
+    this.battlefieldCamera = null;
+    this.uiCamera = null;
+
     // World graphics (created once)
     this.worldBg = null;
     this.hill1 = null;
@@ -87,33 +91,49 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create() {
-    // Set up world bounds for camera
-    this.cameras.main.setBounds(
+    // ========== SET UP TWO CAMERAS ==========
+    
+    // Main camera = Battlefield Camera (scrolls, limited to battlefield area)
+    this.battlefieldCamera = this.cameras.main;
+    this.battlefieldCamera.setName('BattlefieldCamera');
+    this.battlefieldCamera.setBounds(
       this.battleWorldLeft,
       0,
       this.battleWorldWidth,
       this.battleWorldHeight
     );
 
+    // Create UI Camera (covers full canvas, fixed, no scroll)
+    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
+    this.uiCamera.setName('UICamera');
+    this.uiCamera.setScroll(0, 0); // Fixed position, no scroll
+    
+    // ========== CAMERA IGNORE SETUP ==========
+    // Battlefield camera ignores UI objects
+    // UI camera ignores battlefield world objects
+    // We'll set up ignore() calls after creating objects
+
     // Initialize layout FIRST - before creating any UI
     this.updateLayout();
     this._layoutInitialized = true;
 
-    // CRITICAL: Center camera on world middle initially so both bases are visible
-    // World is 2400px wide, viewport will be ~1200px, so center at x=1200
-    this.cameras.main.scrollX = (this.battleWorldWidth - this.cameras.main.width) / 2;
+    // CRITICAL: Center battlefield camera on world middle initially
+    this.battlefieldCamera.scrollX = (this.battleWorldWidth - this.battlefieldCamera.width) / 2;
 
-    // Draw battlefield (world coordinates)
+    // Draw battlefield (world coordinates) - on battlefield camera
     this.drawBattlefield();
 
-    // Create HUD (screen coordinates, fixed) - create once
+    // Create HUD (screen coordinates, fixed) - on UI camera
     this.createHud();
 
-    // Create slot machine view (screen coordinates, fixed)
+    // Create slot machine view (screen coordinates, fixed) - on UI camera
     this.createSlotMachineView();
 
-    // Create minimap (screen coordinates, fixed)
+    // Create minimap (screen coordinates, fixed) - on UI camera
     this.createMinimap();
+
+    // Set up camera ignore lists AFTER creating all objects
+    this.setupCameraIgnore();
 
     // Set up input handlers
     this.setupInput();
@@ -153,8 +173,43 @@ export class BattleScene extends Phaser.Scene {
     this.statusText.setText('Tap SPIN to recruit your first unit!');
   }
 
+  setupCameraIgnore() {
+    // Battlefield camera ignores UI elements
+    const uiElements = [
+      this.hudBg, this.titleText, this.goldText, this.playerCount,
+      this.enemyGoldText, this.enemyCount, this.slotName, this.slotOdds,
+      this.enemySlotName, this.enemySlotOdds, this.statusText,
+      this.spinButton?.bg, this.spinButton?.txt,
+      this.autoButton?.bg, this.autoButton?.txt,
+      this.resetButton?.bg, this.resetButton?.txt,
+      this.resultOverlay,
+      this.slotMachineView,
+      this.minimap?.graphics,
+      this.minimap?.hitZone
+    ].filter(Boolean);
+
+    this.battlefieldCamera.ignore(uiElements);
+
+    // UI camera ignores battlefield world objects
+    const worldElements = [
+      this.worldBg, this.hill1, this.hill2, this.ground, this.groundLine,
+      this.lane, ...(this.decorations || []), ...(this.snow || []),
+      this.frontlineText, this.yourArmyText, this.opponentText,
+      this.playerBaseMarker, this.enemyBaseMarker,
+      this.playerBaseMarker, this.enemyBaseMarker
+    ].filter(Boolean);
+
+    // Also ignore all unit containers
+    this.units.forEach(unit => {
+      if (unit.container) {
+        this.uiCamera.ignore(unit.container);
+      }
+    });
+
+    this.uiCamera.ignore(worldElements.filter(Boolean));
+  }
+
   // Use Phaser's scale dimensions directly (RESIZE mode already handles device pixels correctly)
-  // visualViewport * devicePixelRatio double-counts DPR and ignores safe-area padding on #game div
   getCanvasSize() {
     return { width: this.scale.width, height: this.scale.height };
   }
@@ -169,19 +224,19 @@ export class BattleScene extends Phaser.Scene {
       this.layout = this.calculatePortraitLayout(width, height);
     }
 
-    // Layout diagnostics (remove in production)
+    // Layout diagnostics
     console.log('[Layout]', {
       canvasWidth: width,
       canvasHeight: height,
-      orientation: isLandscape ? 'landscape' : 'portrait',
+      orientation: width > height ? 'landscape' : 'portrait',
       hud: this.layout.hud,
       slotMachine: this.layout.slotMachine,
       battlefield: this.layout.battlefield,
       minimap: this.layout.minimap,
       cameraViewport: this.layout.cameraViewport,
-      cameraScrollX: this.cameras.main.scrollX,
-      cameraWidth: this.cameras.main.width,
-      cameraHeight: this.cameras.main.height
+      cameraScrollX: this.battlefieldCamera.scrollX,
+      cameraWidth: this.battlefieldCamera.width,
+      cameraHeight: this.battlefieldCamera.height
     });
 
     // Verify all sections fit within canvas
@@ -278,33 +333,35 @@ export class BattleScene extends Phaser.Scene {
 
   forceLayoutRefresh() {
     if (!this._layoutInitialized) return;
-    // Do NOT call this.scale.refresh() here - it fires the resize event and causes infinite loop
     this.updateLayout();
     this.repositionUI();
     this.updateCameraViewport();
     // Keep camera looking at valid position
-    if (this.cameras?.main) {
-      this.cameras.main.scrollX = Phaser.Math.Clamp(
-        this.cameras.main.scrollX,
+    if (this.battlefieldCamera) {
+      this.battlefieldCamera.scrollX = Phaser.Math.Clamp(
+        this.battlefieldCamera.scrollX,
         this.battleWorldLeft,
-        this.battleWorldRight - this.cameras.main.width
+        this.battleWorldRight - this.battlefieldCamera.width
       );
     }
   }
 
   handleResize(gameSize) {
-    // Only process if layout is initialized
     if (!this._layoutInitialized) return;
+
+    // Update UI camera size to match new canvas size
+    if (this.uiCamera) {
+      this.uiCamera.setSize(this.scale.width, this.scale.height);
+    }
 
     this.forceLayoutRefresh();
 
-    // Log for debugging
     console.log('[Layout]', {
       width: this.scale.width,
       height: this.scale.height,
       cameraViewport: this.layout.cameraViewport,
       battlefieldHeight: this.layout.battlefield.height,
-      cameraScrollX: this.cameras.main.scrollX
+      cameraScrollX: this.battlefieldCamera.scrollX
     });
   }
 
@@ -392,12 +449,12 @@ export class BattleScene extends Phaser.Scene {
 
     // Status text above battlefield
     if (this.statusText) {
-      this.statusText.setPosition(width / 2, battlefield.y + 16).setScrollFactor(0);
+      this.statusText.setPosition(width / 2, battlefield.y + 16);
     }
 
     // Result overlay centered in battlefield
     if (this.resultOverlay) {
-      this.resultOverlay.setPosition(width / 2, battlefield.y + battlefield.height / 2).setScrollFactor(0);
+      this.resultOverlay.setPosition(width / 2, battlefield.y + battlefield.height / 2);
     }
 
     // Frontline text in world coordinates (center of world)
@@ -417,29 +474,33 @@ export class BattleScene extends Phaser.Scene {
   updateCameraViewport() {
     if (!this.layout) return;
     const { cameraViewport } = this.layout;
-    this.cameras.main.setViewport(cameraViewport.x, cameraViewport.y, cameraViewport.width, cameraViewport.height);
+    // Only set viewport on battlefield camera - UI camera covers full canvas
+    this.battlefieldCamera.setViewport(cameraViewport.x, cameraViewport.y, cameraViewport.width, cameraViewport.height);
 
-    // Update camera width for minimap calculations
-    // The camera's display width is the viewport width
+    // Ensure UI camera covers full canvas
+    if (this.uiCamera) {
+      this.uiCamera.setViewport(0, 0, this.scale.width, this.scale.height);
+    }
   }
 
   createHud() {
-    // Create HUD elements ONCE, position them in repositionHUD
-    this.goldText = this.add.text(0, 0, '').setOrigin(0, 0.5).setScrollFactor(0).setDepth(100);
-    this.playerCount = this.add.text(0, 0, '').setOrigin(0, 0.5).setScrollFactor(0).setDepth(100);
-    this.enemyGoldText = this.add.text(0, 0, '').setOrigin(1, 0.5).setScrollFactor(0).setDepth(100);
-    this.enemyCount = this.add.text(0, 0, '').setOrigin(1, 0.5).setScrollFactor(0).setDepth(100);
-    this.slotName = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0).setDepth(100);
-    this.slotOdds = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0).setDepth(100);
-    this.enemySlotName = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0).setDepth(100);
-    this.enemySlotOdds = this.add.text(0, 0, '').setOrigin(0.5).setScrollFactor(0).setDepth(100);
-    this.statusText = this.add.text(0, 0, '', { fontSize: '16px', color: '#173d32', fontStyle: 'bold', stroke: '#ffffff', strokeThickness: 3 }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
+    // Create HUD elements ONCE, position them in repositionHud
+    // NO setScrollFactor(0) - they'll be on UI camera which doesn't scroll
+    this.goldText = this.add.text(0, 0, '').setOrigin(0, 0.5).setDepth(100);
+    this.playerCount = this.add.text(0, 0, '').setOrigin(0, 0.5).setDepth(100);
+    this.enemyGoldText = this.add.text(0, 0, '').setOrigin(1, 0.5).setDepth(100);
+    this.enemyCount = this.add.text(0, 0, '').setOrigin(1, 0.5).setDepth(100);
+    this.slotName = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
+    this.slotOdds = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
+    this.enemySlotName = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
+    this.enemySlotOdds = this.add.text(0, 0, '').setOrigin(0.5).setDepth(100);
+    this.statusText = this.add.text(0, 0, '', { fontSize: '16px', color: '#173d32', fontStyle: 'bold', stroke: '#ffffff', strokeThickness: 3 }).setOrigin(0.5).setDepth(100);
 
     this.spinButton = this.makeButton(0, 0, 100, 40, '🎰 SPIN', 0xb52f3e, () => this.startPlayerSpin());
     this.autoButton = this.makeButton(0, 0, 100, 25, 'AUTO: OFF', 0x316d4c, () => this.toggleAuto());
     this.resetButton = this.makeButton(0, 0, 60, 25, 'RESET', 0x52645e, () => this.resetBattle());
 
-    this.resultOverlay = this.add.container(0, 0).setDepth(200).setVisible(false).setScrollFactor(0);
+    this.resultOverlay = this.add.container(0, 0).setDepth(200).setVisible(false);
     const panel = this.add.rectangle(0, 0, 400, 170, 0x09231d, 0.96).setStrokeStyle(4, 0xd8bd69);
     this.resultText = this.add.text(0, -25, '', { fontSize: '30px', color: '#ffe6a1', fontStyle: 'bold' }).setOrigin(0.5);
     this.resultSub = this.add.text(0, 25, '', { fontSize: '14px', color: '#ffffff' }).setOrigin(0.5);
@@ -447,13 +508,13 @@ export class BattleScene extends Phaser.Scene {
     this.resultOverlay.add([panel, this.resultText, this.resultSub]);
 
     // HUD background - created once
-    this.hudBg = this.add.rectangle(0, 0, 100, 100, 0x09231d, 0.92).setStrokeStyle(2, 0xd8bd69).setScrollFactor(0).setDepth(99);
+    this.hudBg = this.add.rectangle(0, 0, 100, 100, 0x09231d, 0.92).setStrokeStyle(2, 0xd8bd69).setDepth(99);
 
     // Title
     this.titleText = this.add.text(0, 0, '🎄 CHRISTMAS SLOT WARS', {
       fontFamily: 'Georgia, serif', fontSize: '20px', color: '#ffe6a1',
       stroke: '#40251d', strokeThickness: 3
-    }).setScrollFactor(0).setDepth(100);
+    }).setDepth(100);
   }
 
   createSlotMachineView() {
@@ -463,14 +524,13 @@ export class BattleScene extends Phaser.Scene {
       height: slotMachine.height
     });
     this.slotMachineView.setDepth(150);
-    this.slotMachineView.setScrollFactor(0);
     this.slotMachineView.setSpinCallback(() => this.startPlayerSpin());
   }
 
   createMinimap() {
     const { minimap } = this.layout;
     this.minimap = new BattleMinimap(this, minimap.x, minimap.y, minimap.width, minimap.height, this.battleWorldWidth);
-    // BattleMinimap now handles its own depth (600/601) internally
+    // BattleMinimap handles its own depth (1000/1001) internally
   }
 
   setupInput() {
@@ -482,7 +542,7 @@ export class BattleScene extends Phaser.Scene {
       if (pointer.y >= battlefield.y && pointer.y <= battlefield.y + battlefield.height) {
         this.isDraggingCamera = true;
         this.dragStartX = pointer.x;
-        this.dragStartScrollX = this.cameras.main.scrollX;
+        this.dragStartScrollX = this.battlefieldCamera.scrollX;
       }
     });
 
@@ -491,10 +551,10 @@ export class BattleScene extends Phaser.Scene {
         const deltaX = pointer.x - this.dragStartX;
         // Invert: dragging right moves camera left (world moves right)
         const targetScrollX = this.dragStartScrollX - deltaX;
-        this.cameras.main.scrollX = Phaser.Math.Clamp(
+        this.battlefieldCamera.scrollX = Phaser.Math.Clamp(
           targetScrollX,
           this.battleWorldLeft,
-          this.battleWorldRight - this.cameras.main.width
+          this.battleWorldRight - this.battlefieldCamera.width
         );
       }
     });
@@ -511,7 +571,7 @@ export class BattleScene extends Phaser.Scene {
   drawBattlefield() {
     // Full-screen background that covers entire canvas (not clipped by camera)
     // This prevents the dark green (#102b25) from showing outside the battlefield viewport
-    this.fullScreenBg = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x173d32).setOrigin(0).setDepth(-1).setScrollFactor(0);
+    this.fullScreenBg = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x173d32).setOrigin(0).setDepth(-1);
     this.fullScreenBg.setDisplaySize(this.scale.width, this.scale.height);
 
     // World background - covers entire world width (visible through battlefield camera)
@@ -563,8 +623,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   makeButton(x, y, w, h, label, color, callback, parent = this) {
-    const bg = this.add.rectangle(x, y, w, h, color).setStrokeStyle(2, 0xf4dfaa).setInteractive({ useHandCursor: true }).setScrollFactor(0).setDepth(100);
-    const txt = this.add.text(x, y, label, { fontSize: h < 36 ? '13px' : '17px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
+    const bg = this.add.rectangle(x, y, w, h, color).setStrokeStyle(2, 0xf4dfaa).setInteractive({ useHandCursor: true }).setDepth(100);
+    const txt = this.add.text(x, y, label, { fontSize: h < 36 ? '13px' : '17px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5).setDepth(100);
     bg.on('pointerdown', callback);
     bg.on('pointerover', () => bg.setAlpha(0.82));
     bg.on('pointerout', () => bg.setAlpha(1));
@@ -713,7 +773,7 @@ export class BattleScene extends Phaser.Scene {
 
     // Update minimap with current unit positions
     if (this.minimap) {
-      this.minimap.draw(this.units, this.playerBaseX, this.enemyBaseX, this.cameras.main);
+      this.minimap.draw(this.units, this.playerBaseX, this.enemyBaseX, this.battlefieldCamera);
     }
 
     // Victory/Defeat conditions
@@ -760,7 +820,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Camera back to center
-    this.cameras.main.scrollX = (this.battleWorldWidth - this.cameras.main.width) / 2;
+    this.battlefieldCamera.scrollX = (this.battleWorldWidth - this.battlefieldCamera.width) / 2;
 
     this.updateHud();
   }
