@@ -46,11 +46,11 @@ export class BattleScene extends Phaser.Scene {
 
     this.laneY = 250;
 
-    // Camera control state
-    this.cameraMode = CameraMode.AUTO_FOLLOW;
+    // Camera control state - DIAGNOSTIC: auto-follow DISABLED
+    this.cameraMode = CameraMode.MANUAL;
     this.cameraFollowTarget = null;
     this.cameraFollowSpeed = 0.08;
-    this.cameraManualCooldownMs = 2000;
+    this.cameraManualCooldownMs = 0;
     this.cameraModeChangeTime = 0;
 
     // Camera drag state
@@ -102,6 +102,11 @@ export class BattleScene extends Phaser.Scene {
     this.opponentText = null;
     this.playerBaseMarker = null;
     this.enemyBaseMarker = null;
+
+    // Diagnostic elements
+    this.diagPanel = null;
+    this.diagText = null;
+    this.diagButtons = null;
   }
 
   create() {
@@ -129,6 +134,9 @@ export class BattleScene extends Phaser.Scene {
     // CRITICAL: Center battlefield camera on world middle initially
     this.centerCameraOnWorld();
 
+    // ========== DIAGNOSTIC: INSPECT CAMERA ARCHITECTURE ==========
+    this.inspectCameras();
+
     // Draw battlefield (world coordinates) - on battlefield camera
     this.drawBattlefield();
 
@@ -141,6 +149,9 @@ export class BattleScene extends Phaser.Scene {
     // Create minimap (screen coordinates, fixed) - on UI camera
     // Pass the ACTUAL battlefield camera reference directly
     this.createMinimap();
+
+    // Create diagnostic UI
+    this.createDiagnosticUI();
 
     // Set up camera ignore lists AFTER creating all objects
     this.setupCameraIgnore();
@@ -184,9 +195,42 @@ export class BattleScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-SPACE', () => this.startPlayerSpin());
     this.input.keyboard?.on('keydown-A', () => this.toggleAuto());
     this.input.keyboard?.on('keydown-R', () => this.resetBattle());
+    this.input.keyboard?.on('keydown-D', () => this.toggleDiagnostic()); // D for diagnostic
 
     this.updateHud();
-    this.statusText.setText('Tap SPIN to recruit your first unit!');
+    this.statusText.setText('DIAGNOSTIC MODE: Auto-follow DISABLED. Use buttons to test camera.');
+  }
+
+  inspectCameras() {
+    console.log('========== CAMERA ARCHITECTURE INSPECTION ==========');
+    console.log('Total cameras:', this.cameras.cameras.length);
+    
+    this.cameras.cameras.forEach((cam, i) => {
+      console.log(`Camera ${i}:`, {
+        name: cam.name,
+        id: cam.id,
+        x: cam.x,
+        y: cam.y,
+        width: cam.width,
+        height: cam.height,
+        scrollX: cam.scrollX,
+        scrollY: cam.scrollY,
+        zoom: cam.zoom,
+        rotation: cam.rotation,
+        bounds: cam._bounds ? { x: cam._bounds.x, y: cam._bounds.y, width: cam._bounds.width, height: cam._bounds.height } : null,
+        worldView: cam.worldView ? { x: cam.worldView.x, y: cam.worldView.y, width: cam.worldView.width, height: cam.worldView.height } : null,
+        viewport: cam._customViewport ? { x: cam._x, y: cam._y, width: cam.width, height: cam.height } : 'default',
+        ignoreList: cam._ignoreList ? cam._ignoreList.length : 0,
+        renderFlags: cam.renderFlags,
+        visible: cam.visible,
+        active: cam.active
+      });
+    });
+
+    console.log('battlefieldCamera reference:', this.battlefieldCamera?.name);
+    console.log('uiCamera reference:', this.uiCamera?.name);
+    console.log('battlefieldCamera === cameras.main:', this.battlefieldCamera === this.cameras.main);
+    console.log('=====================================================');
   }
 
   scheduleLayoutRefresh(delayMs) {
@@ -209,7 +253,10 @@ export class BattleScene extends Phaser.Scene {
       this.resultOverlay,
       this.slotMachineView,
       this.minimap?.graphics,
-      this.minimap?.hitZone
+      this.minimap?.hitZone,
+      this.diagPanel,
+      this.diagButtons,
+      this.diagText
     ].filter(Boolean);
 
     this.battlefieldCamera.ignore(uiElements);
@@ -417,6 +464,11 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.repositionOverlays();
+    
+    // Reposition diagnostic UI
+    if (this.diagPanel) {
+      this.repositionDiagnosticUI();
+    }
   }
 
   repositionHUD(hud) {
@@ -574,6 +626,166 @@ export class BattleScene extends Phaser.Scene {
       fontFamily: 'Georgia, serif', fontSize: '20px', color: '#ffe6a1',
       stroke: '#40251d', strokeThickness: 3
     }).setDepth(100);
+  }
+
+  createDiagnosticUI() {
+    // Create diagnostic panel on UI camera
+    this.diagPanel = this.add.container(0, 0).setDepth(300);
+    
+    const panelBg = this.add.rectangle(0, 0, 300, 280, 0x000000, 0.9).setStrokeStyle(2, 0x00ff00).setOrigin(0.5);
+    this.diagPanel.add(panelBg);
+
+    // Title
+    const title = this.add.text(0, -120, 'CAMERA DIAGNOSTIC', {
+      fontSize: '16px', color: '#00ff00', fontStyle: 'bold', fontFamily: 'monospace'
+    }).setOrigin(0.5);
+    this.diagPanel.add(title);
+
+    // Camera info display
+    this.diagText = this.add.text(0, -90, 'Initializing...', {
+      fontSize: '11px', color: '#ffffff', fontFamily: 'monospace', align: 'left'
+    }).setOrigin(0.5);
+    this.diagPanel.add(this.diagText);
+
+    // Test buttons
+    const buttons = [
+      { label: 'SCROLL TO 0 (Player Base)', action: () => this.testScrollToPosition(0) },
+      { label: 'SCROLL TO MIDPOINT', action: () => this.testScrollToPosition(0.5) },
+      { label: 'SCROLL TO MAX (Enemy Base)', action: () => this.testScrollToPosition(1) },
+      { label: 'AUTO 0→MID→MAX SEQUENCE', action: () => this.runAutoScrollSequence() },
+      { label: 'PRINT CAMERA STATE', action: () => this.printCameraState() }
+    ];
+
+    this.diagButtons = [];
+    buttons.forEach((btn, i) => {
+      const y = -50 + i * 35;
+      const bg = this.add.rectangle(0, y, 260, 30, 0x004400).setStrokeStyle(1, 0x00ff00).setInteractive({ useHandCursor: true }).setOrigin(0.5);
+      const txt = this.add.text(0, y, btn.label, { fontSize: '11px', color: '#00ff00', fontFamily: 'monospace' }).setOrigin(0.5);
+      bg.on('pointerdown', btn.action);
+      bg.on('pointerover', () => bg.setFillStyle(0x006600));
+      bg.on('pointerout', () => bg.setFillStyle(0x004400));
+      this.diagPanel.add([bg, txt]);
+      this.diagButtons.push(bg);
+    });
+
+    // Close button
+    const closeBg = this.add.rectangle(130, -120, 20, 20, 0x440000).setStrokeStyle(1, 0xff0000).setInteractive({ useHandCursor: true }).setOrigin(0.5);
+    const closeTxt = this.add.text(130, -120, '×', { fontSize: '14px', color: '#ff0000', fontFamily: 'monospace' }).setOrigin(0.5);
+    closeBg.on('pointerdown', () => this.toggleDiagnostic());
+    this.diagPanel.add([closeBg, closeTxt]);
+
+    // Initially visible
+    this.diagPanel.setVisible(true);
+    this.updateDiagnosticPosition();
+  }
+
+  toggleDiagnostic() {
+    if (this.diagPanel) {
+      this.diagPanel.setVisible(!this.diagPanel.visible);
+    }
+  }
+
+  updateDiagnosticPosition() {
+    if (!this.diagPanel || !this.layout) return;
+    // Position in top-right of screen (UI coordinates)
+    const x = this.scale.width - 160;
+    const y = 150;
+    this.diagPanel.setPosition(x, y);
+  }
+
+  repositionDiagnosticUI() {
+    this.updateDiagnosticPosition();
+  }
+
+  // ========== DIAGNOSTIC CAMERA TEST METHODS ==========
+
+  testScrollToPosition(normalizedPosition) {
+    const cam = this.battlefieldCamera;
+    const maxScrollX = this.battleWorldRight - cam.width;
+    const targetScrollX = Phaser.Math.Clamp(normalizedPosition * maxScrollX, this.battleWorldLeft, maxScrollX);
+    
+    // DIRECT SET - no interpolation
+    cam.scrollX = targetScrollX;
+    
+    this.logCameraState(`Direct scroll to ${Math.round(normalizedPosition * 100)}%`);
+  }
+
+  runAutoScrollSequence() {
+    console.log('========== AUTO SCROLL SEQUENCE START ==========');
+    
+    const steps = [
+      { pos: 0, label: 'Player Base (0%)', delay: 0 },
+      { pos: 0.5, label: 'Midpoint (50%)', delay: 1000 },
+      { pos: 1, label: 'Enemy Base (100%)', delay: 2000 }
+    ];
+
+    steps.forEach((step, i) => {
+      this.time.delayedCall(step.delay, () => {
+        this.testScrollToPosition(step.pos);
+        console.log(`Step ${i+1}: ${step.label} - scrollX=${this.battlefieldCamera.scrollX}, worldView.x=${this.battlefieldCamera.worldView.x}`);
+      });
+    });
+
+    // Final state log
+    this.time.delayedCall(3000, () => {
+      this.printCameraState();
+      console.log('========== AUTO SCROLL SEQUENCE END ==========');
+    });
+  }
+
+  printCameraState() {
+    const cam = this.battlefieldCamera;
+    const maxScrollX = this.battleWorldRight - cam.width;
+    const normalized = maxScrollX > 0 ? cam.scrollX / maxScrollX : 0;
+    
+    const state = {
+      cameraName: cam.name,
+      cameraId: cam.id,
+      scrollX: cam.scrollX,
+      scrollY: cam.scrollY,
+      worldViewX: cam.worldView?.x,
+      worldViewY: cam.worldView?.y,
+      worldViewWidth: cam.worldView?.width,
+      worldViewHeight: cam.worldView?.height,
+      viewportX: cam._x,
+      viewportY: cam._y,
+      viewportWidth: cam.width,
+      viewportHeight: cam.height,
+      zoom: cam.zoom,
+      bounds: cam._bounds ? { x: cam._bounds.x, y: cam._bounds.y, width: cam._bounds.width, height: cam._bounds.height } : null,
+      maxScrollX: maxScrollX,
+      normalizedPosition: normalized,
+      playerBaseX: this.playerBaseX,
+      enemyBaseX: this.enemyBaseX,
+      cameraMode: this.cameraMode,
+      visibleUnits: this.units.filter(u => u.alive).length
+    };
+    
+    console.log('========== CAMERA STATE ==========');
+    console.log(JSON.stringify(state, null, 2));
+    console.log('==================================');
+    
+    // Update diagnostic text
+    if (this.diagText) {
+      this.diagText.setText([
+        `Camera: ${cam.name}`,
+        `scrollX: ${Math.round(cam.scrollX)}`,
+        `worldView.x: ${Math.round(cam.worldView?.x ?? 0)}`,
+        `maxScrollX: ${Math.round(maxScrollX)}`,
+        `normalized: ${(normalized * 100).toFixed(1)}%`,
+        `mode: ${this.cameraMode}`,
+        `viewport: ${cam.width}x${cam.height}`,
+        `bounds: ${cam._bounds?.width ?? 'none'}x${cam._bounds?.height ?? 'none'}`,
+        `units: ${state.visibleUnits}`
+      ].join('\n'));
+    }
+  }
+
+  logCameraState(action) {
+    const cam = this.battlefieldCamera;
+    const maxScrollX = this.battleWorldRight - cam.width;
+    const normalized = maxScrollX > 0 ? cam.scrollX / maxScrollX : 0;
+    console.log(`[${action}] scrollX=${Math.round(cam.scrollX)} worldView.x=${Math.round(cam.worldView?.x ?? 0)} normalized=${(normalized*100).toFixed(1)}% maxScrollX=${Math.round(maxScrollX)}`);
   }
 
   createSlotMachineView() {
@@ -840,56 +1052,17 @@ export class BattleScene extends Phaser.Scene {
     this.updateHud();
 
     // ========== CAMERA FOLLOW LOGIC ==========
-    const isManualActive = this.isManualControlActive();
-
-    // Switch back to auto-follow after cooldown
-    if (this.cameraMode === CameraMode.MANUAL && !isManualActive) {
-      this.cameraMode = CameraMode.AUTO_FOLLOW;
-    }
-
-    // Only calculate follow target in AUTO_FOLLOW mode
-    if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.units.length > 0) {
-      const aliveUnits = this.units.filter(u => u.alive);
-      if (aliveUnits.length > 0) {
-        const playerUnits = aliveUnits.filter(u => u.team === 'player');
-        const enemyUnits = aliveUnits.filter(u => u.team === 'enemy');
-
-        if (playerUnits.length > 0 && enemyUnits.length > 0) {
-          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
-          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
-          const frontlineX = (rightmostPlayer.x + leftmostEnemy.x) / 2;
-          this.cameraFollowTarget = frontlineX;
-        } else if (playerUnits.length > 0) {
-          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
-          this.cameraFollowTarget = Math.min(rightmostPlayer.x + 300, this.battleWorldRight - this.battlefieldCamera.width / 2);
-        } else if (enemyUnits.length > 0) {
-          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
-          this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
-        }
-      } else {
-        // In MANUAL mode or cooldown: don't auto-follow
-        this.cameraFollowTarget = null;
-      }
-    }
-
-    // Smooth camera follow (only in AUTO_FOLLOW mode, not dragging)
-    if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.cameraFollowTarget !== null && !this.isDraggingCamera) {
-      const targetScrollX = this.cameraFollowTarget - this.battlefieldCamera.width / 2;
-      const clampedTarget = Phaser.Math.Clamp(
-        targetScrollX,
-        this.battleWorldLeft,
-        this.battleWorldRight - this.battlefieldCamera.width
-      );
-      this.battlefieldCamera.scrollX = Phaser.Math.Linear(
-        this.battlefieldCamera.scrollX,
-        clampedTarget,
-        this.cameraFollowSpeed
-      );
-    }
+    // DIAGNOSTIC: Auto-follow completely disabled
+    this.cameraFollowTarget = null;
 
     // Update minimap with current unit positions - pass the ACTUAL battlefield camera
     if (this.minimap) {
       this.minimap.draw(this.units, this.playerBaseX, this.enemyBaseX, this.battlefieldCamera);
+    }
+
+    // Update diagnostic display
+    if (this.diagText && this.diagPanel.visible) {
+      this.printCameraState();
     }
 
     // Victory/Defeat conditions
@@ -923,7 +1096,7 @@ export class BattleScene extends Phaser.Scene {
     this.aiSpawnPending = false;
     this.pendingAIUnit = null;
     this.cameraFollowTarget = null;
-    this.cameraMode = CameraMode.AUTO_FOLLOW;
+    this.cameraMode = CameraMode.MANUAL;
 
     this.autoButton.txt.setText('AUTO: OFF');
     this.resultOverlay.setVisible(false);
@@ -931,7 +1104,7 @@ export class BattleScene extends Phaser.Scene {
     this.slotOdds.setText('The slot decides your next recruit');
     this.enemySlotName.setText('🎰 Waiting...');
     this.enemySlotOdds.setText('AI rolls same slot machine');
-    this.statusText.setText('Tap SPIN to recruit your first unit!');
+    this.statusText.setText('DIAGNOSTIC MODE: Auto-follow DISABLED. Use buttons to test camera.');
 
     if (this.slotMachineView) {
       this.slotMachineView.setSpinningState(false);
@@ -946,6 +1119,7 @@ export class BattleScene extends Phaser.Scene {
     this.enemySlot?.destroy();
     this.slotMachineView?.destroy();
     this.minimap?.destroy();
+    this.diagPanel?.destroy();
     this.events.removeAllListeners();
   }
 }
