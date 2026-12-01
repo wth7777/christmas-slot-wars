@@ -773,10 +773,6 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'player', definition, this.playerSpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
-    // Ensure unit container is ignored by UI camera (render only on battlefieldCamera)
-    if (this.uiCamera && unit.container) {
-      this.uiCamera.ignore(unit.container);
-    }
     this.updateHud();
     return unit;
   }
@@ -786,10 +782,6 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'enemy', definition, this.enemySpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
-    // Ensure unit container is ignored by UI camera (render only on battlefieldCamera)
-    if (this.uiCamera && unit.container) {
-      this.uiCamera.ignore(unit.container);
-    }
     this.updateHud();
     return unit;
   }

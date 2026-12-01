@@ -17,24 +17,27 @@ export class Unit {
     this.radius = definition.role === 'tank' || definition.role === 'elite' ? 19 : 15;
     this.counterType = definition.counterType ?? 'melee';
     this.container = scene.add.container(x, y);
+    // Restrict rendering to battlefieldCamera only (array index 0 = bit 0 = 1)
+    this.container.cameraFilter = 1;
     this.body = scene.add.circle(0, 0, this.radius, team === 'player' ? 0x2eaa70 : 0xc7474d, 1)
       .setStrokeStyle(3, 0xffffff, 0.9);
+    this.body.cameraFilter = 1;
     this.face = scene.add.text(0, -2, definition.emoji, {
       fontFamily: 'Arial, sans-serif', fontSize: '25px'
     }).setOrigin(0.5);
+    this.face.cameraFilter = 1;
     this.barBg = scene.add.rectangle(0, -this.radius - 10, 34, 5, 0x202020).setOrigin(0.5);
+    this.barBg.cameraFilter = 1;
     this.bar = scene.add.rectangle(-17, -this.radius - 10, 34, 5, 0x65e572).setOrigin(0, 0.5);
+    this.bar.cameraFilter = 1;
     this.container.add([this.body, this.face, this.barBg, this.bar]);
     this.nameText = scene.add.text(0, this.radius + 5, definition.name.split(' ')[0], {
       fontFamily: 'Arial, sans-serif', fontSize: '10px', color: '#ffffff',
       stroke: '#17231f', strokeThickness: 3
     }).setOrigin(0.5, 0);
+    this.nameText.cameraFilter = 1;
     this.container.add(this.nameText);
     this.container.setDepth(10);
-    // Ensure unit container is ignored by UI camera (render only on battlefieldCamera)
-    if (scene.uiCamera) {
-      scene.uiCamera.ignore(this.container);
-    }
   }
 
   update(delta, units, now) {
@@ -75,10 +78,8 @@ export class Unit {
     const color = this.definition.projectile ? 0x8deaff : 0xffdf8a;
     const projectile = this.scene.add.circle(this.x, this.y - 5, this.definition.projectile ? 5 : 3, color);
     projectile.setDepth(20);
-    // Ensure projectile is ignored by UI camera
-    if (this.scene.uiCamera) {
-      this.scene.uiCamera.ignore(projectile);
-    }
+    // Restrict projectile to battlefieldCamera only
+    projectile.cameraFilter = 1;
     
     // Show counter indicator
     if (multiplier > 1.0) {
@@ -86,9 +87,7 @@ export class Unit {
         fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ffff00',
         stroke: '#000000', strokeThickness: 3
       }).setOrigin(0.5).setDepth(25);
-      if (this.scene.uiCamera) {
-        this.scene.uiCamera.ignore(counterText);
-      }
+      counterText.cameraFilter = 1;
       this.scene.tweens.add({
         targets: counterText,
         y: this.y - 50,
@@ -101,9 +100,7 @@ export class Unit {
         fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ff8888',
         stroke: '#000000', strokeThickness: 3
       }).setOrigin(0.5).setDepth(25);
-      if (this.scene.uiCamera) {
-        this.scene.uiCamera.ignore(counterText);
-      }
+      counterText.cameraFilter = 1;
       this.scene.tweens.add({
         targets: counterText,
         y: this.y - 50,
