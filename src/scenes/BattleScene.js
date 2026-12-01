@@ -201,7 +201,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   setupCameraIgnore() {
-    // Battlefield camera ignores UI elements
+    // Battlefield camera ignores UI elements - set cameraFilter = 2 (bit 1 = uiCamera only)
     const uiElements = [
       this.hudBg, this.titleText, this.goldText, this.playerCount,
       this.enemyGoldText, this.enemyCount, this.slotName, this.slotOdds,
@@ -214,9 +214,11 @@ export class BattleScene extends Phaser.Scene {
       this.minimap?.hitZone
     ].filter(Boolean);
 
-    this.battlefieldCamera.ignore(uiElements);
+    for (const el of uiElements) {
+      if (el) el.cameraFilter = 2; // uiCamera only (id=1, bit 1)
+    }
 
-    // UI camera ignores battlefield world objects
+    // UI camera ignores battlefield world objects - set cameraFilter = 1 (bit 0 = battlefieldCamera only)
     const worldElements = [
       this.worldBg, this.hill1, this.hill2, this.ground, this.groundLine,
       this.lane, ...(this.decorations || []), ...(this.snow || []),
@@ -225,7 +227,9 @@ export class BattleScene extends Phaser.Scene {
       this.playerBaseMarker, this.enemyBaseMarker
     ].filter(Boolean);
 
-    this.uiCamera.ignore(worldElements.filter(Boolean));
+    for (const el of worldElements) {
+      if (el) el.cameraFilter = 1; // battlefieldCamera only (id=0, bit 0)
+    }
   }
 
   // Use Phaser's scale dimensions directly (RESIZE mode already handles device pixels correctly)
@@ -694,6 +698,7 @@ export class BattleScene extends Phaser.Scene {
 
   drawBattlefield() {
     this.fullScreenBg = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x173d32).setOrigin(0).setDepth(-1);
+    this.fullScreenBg.cameraFilter = 1; // battlefieldCamera only
     this.fullScreenBg.setDisplaySize(this.scale.width, this.scale.height);
 
     this.worldBg = this.add.rectangle(this.battleWorldWidth / 2, this.battleWorldHeight / 2, this.battleWorldWidth, this.battleWorldHeight, 0x173d32).setOrigin(0.5).setDepth(0);
@@ -809,10 +814,6 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'player', definition, this.playerSpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
-    // Ensure unit renders only on battlefield camera
-    if (this.uiCamera && unit.container) {
-      this.uiCamera.ignore(unit.container);
-    }
     this.updateHud();
     return unit;
   }
@@ -822,10 +823,6 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'enemy', definition, this.enemySpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
-    // Ensure unit renders only on battlefield camera
-    if (this.uiCamera && unit.container) {
-      this.uiCamera.ignore(unit.container);
-    }
     this.updateHud();
     return unit;
   }

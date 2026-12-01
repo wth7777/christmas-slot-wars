@@ -17,7 +17,8 @@ export class Unit {
     this.radius = definition.role === 'tank' || definition.role === 'elite' ? 19 : 15;
     this.counterType = definition.counterType ?? 'melee';
     this.container = scene.add.container(x, y);
-    // cameraFilter removed - using uiCamera.ignore() instead for proper camera separation
+    // Render on battlefieldCamera (id=0) only: cameraFilter = 1 (bit 0)
+    this.container.cameraFilter = 1;
     this.body = scene.add.circle(0, 0, this.radius, team === 'player' ? 0x2eaa70 : 0xc7474d, 1)
       .setStrokeStyle(3, 0xffffff, 0.9);
     this.face = scene.add.text(0, -2, definition.emoji, {
