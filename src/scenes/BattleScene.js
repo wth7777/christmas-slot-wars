@@ -586,9 +586,21 @@ export class BattleScene extends Phaser.Scene {
   }
 
   createMinimap() {
-    const { minimap } = this.layout;
+    // Use layout if available, otherwise fallback to defaults
+    let minimapLayout = null;
+    if (this.layout && this.layout.minimap) {
+      minimapLayout = this.layout.minimap;
+    } else {
+      // Fallback: bottom 50px of canvas
+      minimapLayout = {
+        x: 0,
+        y: this.scale.height - 50,
+        width: this.scale.width,
+        height: 50
+      };
+    }
     try {
-      this.minimap = new BattleMinimap(this, minimap.x, minimap.y, minimap.width, minimap.height, this.battleWorldWidth, this.battlefieldCamera);
+      this.minimap = new BattleMinimap(this, minimapLayout.x, minimapLayout.y, minimapLayout.width, minimapLayout.height, this.battleWorldWidth, this.battlefieldCamera);
       console.log('[BattleScene] Minimap created successfully');
     } catch (error) {
       console.error('[BattleScene] Failed to create minimap:', error);
@@ -858,32 +870,9 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // ALWAYS calculate camera follow target in AUTO_FOLLOW mode with units
-    // This is a safety net to ensure camera follows battle frontline
-    if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.units.length > 0) {
-      const aliveUnits = this.units.filter(u => u.alive);
-      if (aliveUnits.length > 0) {
-        const playerUnits = aliveUnits.filter(u => u.team === 'player');
-        const enemyUnits = aliveUnits.filter(u => u.team === 'enemy');
-
-        if (playerUnits.length > 0 && enemyUnits.length > 0) {
-          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
-          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
-          const frontlineX = (rightmostPlayer.x + leftmostEnemy.x) / 2;
-          this.cameraFollowTarget = frontlineX;
-        } else if (playerUnits.length > 0) {
-          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
-          this.cameraFollowTarget = Math.min(rightmostPlayer.x + 300, this.battleWorldRight - this.battlefieldCamera.width / 2);
-        } else if (enemyUnits.length > 0) {
-          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
-          this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
-        }
-      } else {
-        this.cameraFollowTarget = null;
-      }
-    } else {
-      this.cameraFollowTarget = null;
-    }
+    // FORCE camera follow target calculation in AUTO_FOLLOW mode
+    // This runs every frame to ensure camera follows battle frontline
+    this.calculateCameraFollowTarget();
 
     // Smooth camera follow (only in AUTO_FOLLOW mode, not dragging)
     if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.cameraFollowTarget !== null && !this.isDraggingCamera) {
@@ -955,6 +944,38 @@ export class BattleScene extends Phaser.Scene {
 
     this.centerCameraOnWorld();
     this.updateHud();
+  }
+
+  // Calculate camera follow target - called every frame in AUTO_FOLLOW mode
+  calculateCameraFollowTarget() {
+    if (this.cameraMode !== CameraMode.AUTO_FOLLOW || this.units.length === 0) {
+      this.cameraFollowTarget = null;
+      return;
+    }
+
+    const aliveUnits = this.units.filter(u => u.alive);
+    if (aliveUnits.length === 0) {
+      this.cameraFollowTarget = null;
+      return;
+    }
+
+    const playerUnits = aliveUnits.filter(u => u.team === 'player');
+    const enemyUnits = aliveUnits.filter(u => u.team === 'enemy');
+
+    if (playerUnits.length > 0 && enemyUnits.length > 0) {
+      const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
+      const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
+      const frontlineX = (rightmostPlayer.x + leftmostEnemy.x) / 2;
+      this.cameraFollowTarget = frontlineX;
+    } else if (playerUnits.length > 0) {
+      const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
+      this.cameraFollowTarget = Math.min(rightmostPlayer.x + 300, this.battleWorldRight - this.battlefieldCamera.width / 2);
+    } else if (enemyUnits.length > 0) {
+      const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
+      this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
+    } else {
+      this.cameraFollowTarget = null;
+    }
   }
 
   shutdown() {
