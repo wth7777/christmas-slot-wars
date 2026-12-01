@@ -842,9 +842,12 @@ export class BattleScene extends Phaser.Scene {
     // ========== CAMERA FOLLOW LOGIC ==========
     const isManualActive = this.isManualControlActive();
 
-    // Switch back to auto-follow after cooldown
-    if (this.cameraMode === CameraMode.MANUAL && !isManualActive) {
-      this.cameraMode = CameraMode.AUTO_FOLLOW;
+    // Switch back to auto-follow after cooldown expires
+    if (this.cameraMode === CameraMode.MANUAL) {
+      const cooldownExpired = this.time.now >= this.cameraModeChangeTime + this.cameraManualCooldownMs;
+      if (cooldownExpired) {
+        this.cameraMode = CameraMode.AUTO_FOLLOW;
+      }
     }
 
     // Only calculate follow target in AUTO_FOLLOW mode
