@@ -71,8 +71,6 @@ export class Unit {
     const color = this.definition.projectile ? 0x8deaff : 0xffdf8a;
     const projectile = this.scene.add.circle(this.x, this.y - 5, this.definition.projectile ? 5 : 3, color);
     projectile.setDepth(20);
-    // Restrict projectile to battlefieldCamera only
-    projectile.cameraFilter = 1;
     
     // Show counter indicator
     if (multiplier > 1.0) {
@@ -80,7 +78,6 @@ export class Unit {
         fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ffff00',
         stroke: '#000000', strokeThickness: 3
       }).setOrigin(0.5).setDepth(25);
-      counterText.cameraFilter = 1;
       this.scene.tweens.add({
         targets: counterText,
         y: this.y - 50,
@@ -93,7 +90,6 @@ export class Unit {
         fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ff8888',
         stroke: '#000000', strokeThickness: 3
       }).setOrigin(0.5).setDepth(25);
-      counterText.cameraFilter = 1;
       this.scene.tweens.add({
         targets: counterText,
         y: this.y - 50,

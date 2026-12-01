@@ -108,14 +108,26 @@ export class BattleScene extends Phaser.Scene {
 
   create() {
     // ========== SET UP TWO CAMERAS ==========
-    // IMPORTANT: Phaser's cameras.main is the DEFAULT camera created at scene start.
-    // When we call cameras.add(), it DOES NOT replace cameras.main.
-    // Strategy: Use cameras.main as battlefieldCamera (id=1), then create a SECOND camera for UI (id=0)
+    // IMPORTANT: Phaser's cameras.main is the DEFAULT camera created at scene start with id=0.
+    // When we call cameras.add(), it creates additional cameras id=1, 2, etc.
+    // 
+    // Camera filter bitmask logic: object renders on camera if (cameraFilter & camera.id) !== 0
+    // 
+    // Strategy:
+    //   - uiCamera = cameras.main (id=0): UI elements with cameraFilter=1 will NOT render (1 & 0 = 0)
+    //   - battlefieldCamera = cameras.add() (id=1): world elements with cameraFilter=1 WILL render (1 & 1 = 1)
+    // 
+    // IMPORTANT: We keep the default main camera as UI camera for simplicity.
+    // The battlefield camera is created separately and has its own viewport.
     
-    // Battlefield camera starts as cameras.main - assign id=1
-    this.battlefieldCamera = this.cameras.main;
+    // Use cameras.main as UI camera (id=0 by default)
+    this.uiCamera = this.cameras.main;
+    this.uiCamera.setName('UICamera');
+    this.uiCamera.setScroll(0, 0);
+
+    // Create battlefield camera (id=1, 2, etc.)
+    this.battlefieldCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
     this.battlefieldCamera.setName('BattlefieldCamera');
-    this.battlefieldCamera.id = 1;
     this.battlefieldCamera.setBounds(
       this.battleWorldLeft,
       0,
@@ -123,12 +135,6 @@ export class BattleScene extends Phaser.Scene {
       this.battleWorldHeight
     );
     
-    // Create UI camera - this will have id=0 (Phaser assigns sequentially)
-    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
-    this.uiCamera.setName('UICamera');
-    // uiCamera gets id=0 automatically (second camera added)
-    this.uiCamera.setScroll(0, 0);
-
     // Initialize layout FIRST - before creating any UI
     this.updateLayout();
     this._layoutInitialized = true;
@@ -212,9 +218,13 @@ export class BattleScene extends Phaser.Scene {
 
   setupCameraIgnore() {
     // With camera IDs: uiCamera=0, battlefieldCamera=1
-    // cameraFilter logic: object renders on camera if (cameraFilter & camera.id) !== 0
-    // So UI elements (render on uiCamera=0): cameraFilter=0 (default, renders on both by default, but we set 0)
-    // World elements (render on battlefieldCamera=1): cameraFilter=1
+    // 
+    // Default cameraFilter=0 for all objects: renders on ALL cameras
+    // 
+    // Strategy:
+    //   - Use setScrollFactor(0) for UI elements to keep them fixed while camera scrolls
+    //   - Use camera.ignore() to have battlefieldCamera ignore UI elements
+    //   - World elements render on both cameras, but have different viewports
     
     const uiElements = [
       this.hudBg, this.titleText, this.goldText, this.playerCount,
@@ -228,26 +238,46 @@ export class BattleScene extends Phaser.Scene {
       this.minimap?.hitZone
     ].filter(Boolean);
 
-    // UI elements render on uiCamera (id=0) - cameraFilter=0 means render on both by default
-    // But we want them on uiCamera only, so we don't set cameraFilter on these
+    // UI elements: use setScrollFactor(0) to keep them fixed while camera scrolls
+    // Have Battlefield camera ignore UI elements completely
+    for (const el of uiElements) {
+      if (el) {
+        el.setScrollFactor(0);
+        // Ensure depth is high enough for UI
+        if (el.setDepth) el.setDepth(Math.max(el.depth || 0, 100));
+        // Have battlefield camera ignore UI elements
+        if (this.battlefieldCamera) {
+          this.battlefieldCamera.ignore(el);
+        }
+      }
+    }
 
-    // World elements render on battlefieldCamera (id=1) - set cameraFilter=1
+    // World elements: default cameraFilter=0 renders on all cameras
+    // They will only be visible through the battlefield camera's viewport
     const worldElements = [
       this.worldBg, this.hill1, this.hill2, this.ground, this.groundLine,
       this.lane, ...(this.decorations || []), ...(this.snow || []),
       this.frontlineText, this.yourArmyText, this.opponentText,
       this.playerBaseMarker, this.enemyBaseMarker,
-      this.playerBaseMarker, this.enemyBaseMarker,
       this.fullScreenBg
     ].filter(Boolean);
 
     for (const el of worldElements) {
-      if (el) el.cameraFilter = 1; // renders only on battlefieldCamera (id=1)
+      if (el) {
+        // Ensure battlefield camera renders these
+        if (this.battlefieldCamera) {
+          this.battlefieldCamera.renderList.push(el);
+        }
+      }
     }
     
-    // Units also render on battlefieldCamera only
+    // Units also render on battlefieldCamera
     for (const unit of this.units) {
-      if (unit?.container) unit.container.cameraFilter = 1;
+      if (unit?.container) {
+        if (this.battlefieldCamera) {
+          this.battlefieldCamera.renderList.push(unit.container);
+        }
+      }
     }
   }
 
@@ -741,7 +771,6 @@ export class BattleScene extends Phaser.Scene {
 
   drawBattlefield() {
     this.fullScreenBg = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x173d32).setOrigin(0).setDepth(-1);
-    this.fullScreenBg.cameraFilter = 1; // battlefieldCamera only
     this.fullScreenBg.setDisplaySize(this.scale.width, this.scale.height);
 
     this.worldBg = this.add.rectangle(this.battleWorldWidth / 2, this.battleWorldHeight / 2, this.battleWorldWidth, this.battleWorldHeight, 0x173d32).setOrigin(0.5).setDepth(0);
@@ -857,9 +886,11 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'player', definition, this.playerSpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
-    // Render on battlefieldCamera only (id=1)
-    if (unit.container) unit.container.cameraFilter = 1;
-    this.lastPlayerSpawn = Date.now();
+    // Add to battlefield camera render list
+    if (unit.container && this.battlefieldCamera) {
+      this.battlefieldCamera.renderList.push(unit.container);
+    }
+    this.lastPlayerSpawn = this.time.now;
     this.updateHud();
     return unit;
   }
@@ -869,9 +900,11 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'enemy', definition, this.enemySpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
-    // Render on battlefieldCamera only (id=1)
-    if (unit.container) unit.container.cameraFilter = 1;
-    this.lastEnemySpawn = Date.now();
+    // Add to battlefield camera render list
+    if (unit.container && this.battlefieldCamera) {
+      this.battlefieldCamera.renderList.push(unit.container);
+    }
+    this.lastEnemySpawn = this.time.now;
     this.updateHud();
     return unit;
   }
@@ -976,10 +1009,9 @@ export class BattleScene extends Phaser.Scene {
     this.units = [];
     this.playerGold = BALANCE.startingGold;
     this.enemyGold = BALANCE.startingGold;
-    // Fix: Use current time instead of 0 to prevent immediate victory condition triggering
-    const now = Date.now();
-    this.lastPlayerSpawn = now;
-    this.lastEnemySpawn = now;
+    // Fix: Use Phaser game time to prevent immediate victory condition triggering
+    this.lastPlayerSpawn = this.time.now;
+    this.lastEnemySpawn = this.time.now;
     this.auto = false;
     this.gameOver = false;
     this.selectedUnit = UNITS[0];
