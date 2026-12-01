@@ -418,6 +418,30 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  // Update camera to follow frontline - extracted to prevent minifier issues
+  updateCameraFollow() {
+    if (this.cameraMode === CameraMode.AUTO_FOLLOW && 
+        this.cameraFollowTarget !== null && 
+        !this.isDraggingCamera) {
+      const targetScrollX = this.cameraFollowTarget - this.battlefieldCamera.width / 2;
+      const clampedTarget = Phaser.Math.Clamp(
+        targetScrollX,
+        this.battleWorldLeft,
+        this.battleWorldRight - this.battlefieldCamera.width
+      );
+      this.battlefieldCamera.scrollX = Phaser.Math.Linear(
+        this.battlefieldCamera.scrollX,
+        clampedTarget,
+        this.cameraFollowSpeed
+      );
+      // CRITICAL: Force worldView update
+      if (this.battlefieldCamera._worldView) {
+        this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
+        this.battlefieldCamera.dirty = true;
+      }
+    }
+  }
+
   repositionUI() {
     if (!this.layout) return;
 
@@ -909,25 +933,8 @@ export class BattleScene extends Phaser.Scene {
     this.calculateCameraFollowTarget();
     console.log('[BattleScene] update: after calculateCameraFollowTarget, cameraFollowTarget:', this.cameraFollowTarget);
 
-    // Smooth camera follow (only in AUTO_FOLLOW mode, not dragging)
-    if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.cameraFollowTarget !== null && !this.isDraggingCamera) {
-      const targetScrollX = this.cameraFollowTarget - this.battlefieldCamera.width / 2;
-      const clampedTarget = Phaser.Math.Clamp(
-        targetScrollX,
-        this.battleWorldLeft,
-        this.battleWorldRight - this.battlefieldCamera.width
-      );
-      this.battlefieldCamera.scrollX = Phaser.Math.Linear(
-        this.battlefieldCamera.scrollX,
-        clampedTarget,
-        this.cameraFollowSpeed
-      );
-      // CRITICAL: Force worldView update
-      if (this.battlefieldCamera._worldView) {
-        this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
-        this.battlefieldCamera.dirty = true;
-      }
-    }
+    // Update camera position
+    this.updateCameraFollow();
 
     // Update minimap with current unit positions - pass the ACTUAL battlefield camera
     if (this.minimap) {
