@@ -138,12 +138,16 @@ export default class BattleMinimap {
       this.scene.battleWorldLeft,
       this.scene.battleWorldRight - camera.width
     );
-    
+    // CRITICAL: Force worldView update - Phaser scrollX setter may not update worldView in this version
+    camera._worldView.x = camera.scrollX;
+    camera.dirty = true;
+
     // Debug log
     console.log('[Minimap] scrollCameraTo:', { 
       worldX, 
       targetScrollX, 
       cameraScrollX: camera.scrollX, 
+      cameraWorldViewX: camera._worldView.x,
       cameraWidth: camera.width,
       minScroll: this.scene.battleWorldLeft,
       maxScroll: this.scene.battleWorldRight - camera.width

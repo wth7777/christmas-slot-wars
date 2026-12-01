@@ -360,6 +360,9 @@ export class BattleScene extends Phaser.Scene {
           maxScrollX
         );
       }
+      // CRITICAL: Force worldView update
+      this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
+      this.battlefieldCamera.dirty = true;
     }
   }
 
@@ -384,6 +387,9 @@ export class BattleScene extends Phaser.Scene {
   centerCameraOnWorld() {
     if (this.battlefieldCamera) {
       this.battlefieldCamera.scrollX = (this.battleWorldWidth - this.battlefieldCamera.width) / 2;
+      // CRITICAL: Force worldView update
+      this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
+      this.battlefieldCamera.dirty = true;
     }
   }
 
@@ -619,6 +625,9 @@ export class BattleScene extends Phaser.Scene {
           this.battleWorldLeft,
           this.battleWorldRight - this.battlefieldCamera.width
         );
+        // CRITICAL: Force worldView update
+        this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
+        this.battlefieldCamera.dirty = true;
       }
     });
 
@@ -900,6 +909,9 @@ export class BattleScene extends Phaser.Scene {
         clampedTarget,
         this.cameraFollowSpeed
       );
+      // CRITICAL: Force worldView update
+      this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
+      this.battlefieldCamera.dirty = true;
     }
 
     // Update minimap with current unit positions - pass the ACTUAL battlefield camera
