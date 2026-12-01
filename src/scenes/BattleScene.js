@@ -18,8 +18,10 @@ export class BattleScene extends Phaser.Scene {
     this.units = [];
     this.playerGold = BALANCE.startingGold;
     this.enemyGold = BALANCE.startingGold;
-    this.lastPlayerSpawn = 0;
-    this.lastEnemySpawn = 0;
+    // Fix: Initialize to current time to prevent immediate victory condition triggering
+    const now = Date.now();
+    this.lastPlayerSpawn = now;
+    this.lastEnemySpawn = now;
     this.auto = false;
     this.gameOver = false;
     this.selectedUnit = UNITS[0];
@@ -106,8 +108,11 @@ export class BattleScene extends Phaser.Scene {
 
   create() {
     // ========== SET UP TWO CAMERAS ==========
+    // IMPORTANT: Phaser's cameras.main is the DEFAULT camera created at scene start.
+    // When we call cameras.add(), it DOES NOT replace cameras.main.
+    // Strategy: Use cameras.main as battlefieldCamera (id=1), then create a SECOND camera for UI (id=0)
     
-    // Save reference to the original main camera (will be our battlefield camera)
+    // Battlefield camera starts as cameras.main - assign id=1
     this.battlefieldCamera = this.cameras.main;
     this.battlefieldCamera.setName('BattlefieldCamera');
     this.battlefieldCamera.id = 1;
@@ -117,11 +122,11 @@ export class BattleScene extends Phaser.Scene {
       this.battleWorldWidth,
       this.battleWorldHeight
     );
-
-    // Create UI Camera (will automatically become the new main camera after creation)
+    
+    // Create UI camera - this will have id=0 (Phaser assigns sequentially)
     this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
     this.uiCamera.setName('UICamera');
-    this.uiCamera.id = 0;
+    // uiCamera gets id=0 automatically (second camera added)
     this.uiCamera.setScroll(0, 0);
 
     // Initialize layout FIRST - before creating any UI
@@ -854,6 +859,7 @@ export class BattleScene extends Phaser.Scene {
     this.units.push(unit);
     // Render on battlefieldCamera only (id=1)
     if (unit.container) unit.container.cameraFilter = 1;
+    this.lastPlayerSpawn = Date.now();
     this.updateHud();
     return unit;
   }
@@ -865,6 +871,7 @@ export class BattleScene extends Phaser.Scene {
     this.units.push(unit);
     // Render on battlefieldCamera only (id=1)
     if (unit.container) unit.container.cameraFilter = 1;
+    this.lastEnemySpawn = Date.now();
     this.updateHud();
     return unit;
   }
@@ -944,8 +951,15 @@ export class BattleScene extends Phaser.Scene {
     // Victory/Defeat conditions
     const players = this.units.filter(u => u.alive && u.team === 'player').length;
     const enemies = this.units.filter(u => u.alive && u.team === 'enemy').length;
-    if (players > 0 && enemies === 0 && time - this.lastEnemySpawn > BALANCE.victoryHoldMs) this.endBattle(true);
-    if (enemies > 0 && players === 0 && time > 12000 && this.lastPlayerSpawn > 0) this.endBattle(false);
+    
+    // Player wins: have units, enemy has none, and enough time has passed since enemy last spawned
+    if (players > 0 && enemies === 0 && this.lastEnemySpawn > 0 && time - this.lastEnemySpawn > BALANCE.victoryHoldMs) {
+      this.endBattle(true);
+    }
+    // Enemy wins: enemy has units, player has none, and game has been running
+    if (enemies > 0 && players === 0 && time > 12000 && this.lastPlayerSpawn > 0) {
+      this.endBattle(false);
+    }
   }
 
   endBattle(won) {
@@ -962,8 +976,10 @@ export class BattleScene extends Phaser.Scene {
     this.units = [];
     this.playerGold = BALANCE.startingGold;
     this.enemyGold = BALANCE.startingGold;
-    this.lastPlayerSpawn = 0;
-    this.lastEnemySpawn = 0;
+    // Fix: Use current time instead of 0 to prevent immediate victory condition triggering
+    const now = Date.now();
+    this.lastPlayerSpawn = now;
+    this.lastEnemySpawn = now;
     this.auto = false;
     this.gameOver = false;
     this.selectedUnit = UNITS[0];
