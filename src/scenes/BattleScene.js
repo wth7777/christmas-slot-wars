@@ -107,20 +107,23 @@ export class BattleScene extends Phaser.Scene {
   create() {
     // ========== SET UP TWO CAMERAS ==========
     
+    // Create UI Camera first with id=0 (will be the default camera for UI elements)
+    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
+    this.uiCamera.setName('UICamera');
+    this.uiCamera.id = 0;
+    this.uiCamera.setScroll(0, 0);
+
     // Main camera = Battlefield Camera (scrolls, limited to battlefield area)
+    // Give it id=1 so cameraFilter=1 renders ONLY on this camera
     this.battlefieldCamera = this.cameras.main;
     this.battlefieldCamera.setName('BattlefieldCamera');
+    this.battlefieldCamera.id = 1;
     this.battlefieldCamera.setBounds(
       this.battleWorldLeft,
       0,
       this.battleWorldWidth,
       this.battleWorldHeight
     );
-
-    // Create UI Camera (covers full canvas, fixed, no scroll)
-    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
-    this.uiCamera.setName('UICamera');
-    this.uiCamera.setScroll(0, 0);
 
     // Initialize layout FIRST - before creating any UI
     this.updateLayout();
@@ -204,7 +207,11 @@ export class BattleScene extends Phaser.Scene {
   }
 
   setupCameraIgnore() {
-    // Battlefield camera ignores UI elements - set cameraFilter = 2 (bit 1 = uiCamera only)
+    // With camera IDs: uiCamera=0, battlefieldCamera=1
+    // cameraFilter logic: object renders on camera if (cameraFilter & camera.id) !== 0
+    // So UI elements (render on uiCamera=0): cameraFilter=0 (default, renders on both by default, but we set 0)
+    // World elements (render on battlefieldCamera=1): cameraFilter=1
+    
     const uiElements = [
       this.hudBg, this.titleText, this.goldText, this.playerCount,
       this.enemyGoldText, this.enemyCount, this.slotName, this.slotOdds,
@@ -217,21 +224,26 @@ export class BattleScene extends Phaser.Scene {
       this.minimap?.hitZone
     ].filter(Boolean);
 
-    for (const el of uiElements) {
-      if (el) el.cameraFilter = 2; // uiCamera only (id=1, bit 1)
-    }
+    // UI elements render on uiCamera (id=0) - cameraFilter=0 means render on both by default
+    // But we want them on uiCamera only, so we don't set cameraFilter on these
 
-    // UI camera ignores battlefield world objects - set cameraFilter = 1 (bit 0 = battlefieldCamera only)
+    // World elements render on battlefieldCamera (id=1) - set cameraFilter=1
     const worldElements = [
       this.worldBg, this.hill1, this.hill2, this.ground, this.groundLine,
       this.lane, ...(this.decorations || []), ...(this.snow || []),
       this.frontlineText, this.yourArmyText, this.opponentText,
       this.playerBaseMarker, this.enemyBaseMarker,
-      this.playerBaseMarker, this.enemyBaseMarker
+      this.playerBaseMarker, this.enemyBaseMarker,
+      this.fullScreenBg
     ].filter(Boolean);
 
     for (const el of worldElements) {
-      if (el) el.cameraFilter = 1; // battlefieldCamera only (id=0, bit 0)
+      if (el) el.cameraFilter = 1; // renders only on battlefieldCamera (id=1)
+    }
+    
+    // Units also render on battlefieldCamera only
+    for (const unit of this.units) {
+      if (unit?.container) unit.container.cameraFilter = 1;
     }
   }
 
@@ -817,6 +829,8 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'player', definition, this.playerSpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
+    // Render on battlefieldCamera only (id=1)
+    if (unit.container) unit.container.cameraFilter = 1;
     this.updateHud();
     return unit;
   }
@@ -826,6 +840,8 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'enemy', definition, this.enemySpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
+    // Render on battlefieldCamera only (id=1)
+    if (unit.container) unit.container.cameraFilter = 1;
     this.updateHud();
     return unit;
   }
