@@ -107,14 +107,7 @@ export class BattleScene extends Phaser.Scene {
   create() {
     // ========== SET UP TWO CAMERAS ==========
     
-    // Create UI Camera first with id=0 (will be the default camera for UI elements)
-    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
-    this.uiCamera.setName('UICamera');
-    this.uiCamera.id = 0;
-    this.uiCamera.setScroll(0, 0);
-
-    // Main camera = Battlefield Camera (scrolls, limited to battlefield area)
-    // Give it id=1 so cameraFilter=1 renders ONLY on this camera
+    // Save reference to the original main camera (will be our battlefield camera)
     this.battlefieldCamera = this.cameras.main;
     this.battlefieldCamera.setName('BattlefieldCamera');
     this.battlefieldCamera.id = 1;
@@ -124,6 +117,12 @@ export class BattleScene extends Phaser.Scene {
       this.battleWorldWidth,
       this.battleWorldHeight
     );
+
+    // Create UI Camera (will automatically become the new main camera after creation)
+    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
+    this.uiCamera.setName('UICamera');
+    this.uiCamera.id = 0;
+    this.uiCamera.setScroll(0, 0);
 
     // Initialize layout FIRST - before creating any UI
     this.updateLayout();
