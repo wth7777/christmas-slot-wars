@@ -852,7 +852,7 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Only calculate follow target in AUTO_FOLLOW mode
+    // Calculate camera follow target in AUTO_FOLLOW mode
     if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.units.length > 0) {
       const aliveUnits = this.units.filter(u => u.alive);
       if (aliveUnits.length > 0) {
@@ -871,26 +871,8 @@ export class BattleScene extends Phaser.Scene {
           const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
           this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
         }
-      }
-    } else if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.units.length > 0) {
-      // Safety: if cameraFollowTarget is null but we have alive units, recalculate
-      const aliveUnits = this.units.filter(u => u.alive);
-      if (aliveUnits.length > 0 && this.cameraFollowTarget === null) {
-        const playerUnits = aliveUnits.filter(u => u.team === 'player');
-        const enemyUnits = aliveUnits.filter(u => u.team === 'enemy');
-
-        if (playerUnits.length > 0 && enemyUnits.length > 0) {
-          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
-          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
-          const frontlineX = (rightmostPlayer.x + leftmostEnemy.x) / 2;
-          this.cameraFollowTarget = frontlineX;
-        } else if (playerUnits.length > 0) {
-          const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
-          this.cameraFollowTarget = Math.min(rightmostPlayer.x + 300, this.battleWorldRight - this.battlefieldCamera.width / 2);
-        } else if (enemyUnits.length > 0) {
-          const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
-          this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
-        }
+      } else {
+        this.cameraFollowTarget = null;
       }
     } else {
       this.cameraFollowTarget = null;
