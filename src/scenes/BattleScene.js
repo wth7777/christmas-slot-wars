@@ -652,8 +652,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   exitManualMode() {
-    // Exit manual mode, return to auto-follow after cooldown
-    this.cameraMode = CameraMode.AUTO_FOLLOW;
+    // Exit manual mode - start cooldown timer, but don't immediately switch to AUTO_FOLLOW
+    // The cooldown logic in update() will handle switching back after cameraManualCooldownMs
     this.cameraModeChangeTime = this.time.now;
   }
 
@@ -889,11 +889,6 @@ export class BattleScene extends Phaser.Scene {
       }
     } else {
       this.cameraFollowTarget = null;
-    }
-
-    // Exit manual mode if pointer is not down (fallback for pointerup events that don't fire)
-    if (this.cameraMode === CameraMode.MANUAL && !this.input.activePointer.isDown) {
-      this.exitManualMode();
     }
 
     // Smooth camera follow (only in AUTO_FOLLOW mode, not dragging)
