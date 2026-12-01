@@ -22,12 +22,18 @@ export default class BattleMinimap {
     // Interactive hit area for camera control via minimap
     this.hitZone = scene.add.zone(x, y, width, height)
       .setOrigin(0)
-      .setInteractive({ useHandCursor: true, draggable: false })
+      .setInteractive({ 
+        useHandCursor: true, 
+        draggable: false,
+        hitArea: new Phaser.Geom.Rectangle(0, 0, width, height),
+        hitAreaCallback: Phaser.Geom.Rectangle.Contains
+      })
       .setScrollFactor(0)
       .setDepth(1001);
     this.hitZone.setVisible(true);
 
     // Handle pointer events with proper propagation control
+    // Works for both mouse and touch
     this.hitZone.on('pointerdown', (pointer) => {
       if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
         pointer.event.stopPropagation();
@@ -52,6 +58,37 @@ export default class BattleMinimap {
     });
 
     this.hitZone.on('pointerupoutside', (pointer) => {
+      if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
+        pointer.event.stopPropagation();
+      }
+      this.scene.exitManualMode();
+    });
+
+    // Also handle touch events explicitly for mobile
+    this.hitZone.on('touchstart', (pointer) => {
+      if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
+        pointer.event.stopPropagation();
+      }
+      this.onMinimapPointerDown(pointer);
+    });
+
+    this.hitZone.on('touchmove', (pointer) => {
+      if (pointer.isDown) {
+        if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
+          pointer.event.stopPropagation();
+        }
+        this.onMinimapPointerMove(pointer);
+      }
+    });
+
+    this.hitZone.on('touchend', (pointer) => {
+      if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
+        pointer.event.stopPropagation();
+      }
+      this.scene.exitManualMode();
+    });
+
+    this.hitZone.on('touchcancel', (pointer) => {
       if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
         pointer.event.stopPropagation();
       }
