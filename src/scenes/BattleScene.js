@@ -587,7 +587,13 @@ export class BattleScene extends Phaser.Scene {
 
   createMinimap() {
     const { minimap } = this.layout;
-    this.minimap = new BattleMinimap(this, minimap.x, minimap.y, minimap.width, minimap.height, this.battleWorldWidth, this.battlefieldCamera);
+    try {
+      this.minimap = new BattleMinimap(this, minimap.x, minimap.y, minimap.width, minimap.height, this.battleWorldWidth, this.battlefieldCamera);
+      console.log('[BattleScene] Minimap created successfully');
+    } catch (error) {
+      console.error('[BattleScene] Failed to create minimap:', error);
+      this.minimap = null;
+    }
   }
 
   setupInput() {
@@ -852,7 +858,8 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Calculate camera follow target in AUTO_FOLLOW mode
+    // ALWAYS calculate camera follow target in AUTO_FOLLOW mode with units
+    // This is a safety net to ensure camera follows battle frontline
     if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.units.length > 0) {
       const aliveUnits = this.units.filter(u => u.alive);
       if (aliveUnits.length > 0) {
