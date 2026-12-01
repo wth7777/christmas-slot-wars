@@ -147,6 +147,9 @@ export class BattleScene extends Phaser.Scene {
     // Set up camera ignore lists AFTER creating all objects
     this.setupCameraIgnore();
 
+    // Position UI elements according to layout
+    this.repositionUI();
+
     // Set up input handlers with proper priority
     this.setupInput();
 
