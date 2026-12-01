@@ -129,6 +129,9 @@ export class BattleScene extends Phaser.Scene {
     // CRITICAL: Center battlefield camera on world middle initially
     this.centerCameraOnWorld();
 
+    // Apply camera viewport to restrict rendering to battlefield area
+    this.updateCameraViewport();
+
     // Draw battlefield (world coordinates) - on battlefield camera
     this.drawBattlefield();
 
@@ -361,8 +364,10 @@ export class BattleScene extends Phaser.Scene {
         );
       }
       // CRITICAL: Force worldView update
-      this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
-      this.battlefieldCamera.dirty = true;
+      if (this.battlefieldCamera._worldView) {
+        this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
+        this.battlefieldCamera.dirty = true;
+      }
     }
   }
 
@@ -388,8 +393,10 @@ export class BattleScene extends Phaser.Scene {
     if (this.battlefieldCamera) {
       this.battlefieldCamera.scrollX = (this.battleWorldWidth - this.battlefieldCamera.width) / 2;
       // CRITICAL: Force worldView update
-      this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
-      this.battlefieldCamera.dirty = true;
+      if (this.battlefieldCamera._worldView) {
+        this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
+        this.battlefieldCamera.dirty = true;
+      }
     }
   }
 
@@ -644,8 +651,10 @@ export class BattleScene extends Phaser.Scene {
           this.battleWorldRight - this.battlefieldCamera.width
         );
         // CRITICAL: Force worldView update
-        this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
-        this.battlefieldCamera.dirty = true;
+        if (this.battlefieldCamera._worldView) {
+          this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
+          this.battlefieldCamera.dirty = true;
+        }
       }
     });
 
@@ -800,6 +809,10 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'player', definition, this.playerSpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
+    // Ensure unit renders only on battlefield camera
+    if (this.uiCamera && unit.container) {
+      this.uiCamera.ignore(unit.container);
+    }
     this.updateHud();
     return unit;
   }
@@ -809,6 +822,10 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'enemy', definition, this.enemySpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
+    // Ensure unit renders only on battlefield camera
+    if (this.uiCamera && unit.container) {
+      this.uiCamera.ignore(unit.container);
+    }
     this.updateHud();
     return unit;
   }
@@ -860,6 +877,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateHud();
 
     // ========== CAMERA FOLLOW LOGIC ==========
+    console.log('[BattleScene] update: START, cameraMode:', this.cameraMode, 'units:', this.units.length);
     const isManualActive = this.isManualControlActive();
 
     // Switch back to auto-follow after cooldown expires
@@ -872,7 +890,9 @@ export class BattleScene extends Phaser.Scene {
 
     // FORCE camera follow target calculation in AUTO_FOLLOW mode
     // This runs every frame to ensure camera follows battle frontline
+    console.log('[BattleScene] update: calling calculateCameraFollowTarget');
     this.calculateCameraFollowTarget();
+    console.log('[BattleScene] update: after calculateCameraFollowTarget, cameraFollowTarget:', this.cameraFollowTarget);
 
     // Smooth camera follow (only in AUTO_FOLLOW mode, not dragging)
     if (this.cameraMode === CameraMode.AUTO_FOLLOW && this.cameraFollowTarget !== null && !this.isDraggingCamera) {
@@ -888,8 +908,10 @@ export class BattleScene extends Phaser.Scene {
         this.cameraFollowSpeed
       );
       // CRITICAL: Force worldView update
-      this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
-      this.battlefieldCamera.dirty = true;
+      if (this.battlefieldCamera._worldView) {
+        this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
+        this.battlefieldCamera.dirty = true;
+      }
     }
 
     // Update minimap with current unit positions - pass the ACTUAL battlefield camera
@@ -948,33 +970,42 @@ export class BattleScene extends Phaser.Scene {
 
   // Calculate camera follow target - called every frame in AUTO_FOLLOW mode
   calculateCameraFollowTarget() {
+    console.log('[BattleScene] calculateCameraFollowTarget called, cameraMode:', this.cameraMode, 'units.length:', this.units.length);
     if (this.cameraMode !== CameraMode.AUTO_FOLLOW || this.units.length === 0) {
+      console.log('[BattleScene] Early return - cameraMode check failed or no units');
       this.cameraFollowTarget = null;
       return;
     }
 
     const aliveUnits = this.units.filter(u => u.alive);
+    console.log('[BattleScene] aliveUnits:', aliveUnits.length);
     if (aliveUnits.length === 0) {
+      console.log('[BattleScene] Early return - no alive units');
       this.cameraFollowTarget = null;
       return;
     }
 
     const playerUnits = aliveUnits.filter(u => u.team === 'player');
     const enemyUnits = aliveUnits.filter(u => u.team === 'enemy');
+    console.log('[BattleScene] playerUnits:', playerUnits.length, 'enemyUnits:', enemyUnits.length);
 
     if (playerUnits.length > 0 && enemyUnits.length > 0) {
       const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
       const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
       const frontlineX = (rightmostPlayer.x + leftmostEnemy.x) / 2;
       this.cameraFollowTarget = frontlineX;
+      console.log('[BattleScene] Set cameraFollowTarget to frontlineX:', frontlineX);
     } else if (playerUnits.length > 0) {
       const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
       this.cameraFollowTarget = Math.min(rightmostPlayer.x + 300, this.battleWorldRight - this.battlefieldCamera.width / 2);
+      console.log('[BattleScene] Set cameraFollowTarget to player-only:', this.cameraFollowTarget);
     } else if (enemyUnits.length > 0) {
       const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
       this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
+      console.log('[BattleScene] Set cameraFollowTarget to enemy-only:', this.cameraFollowTarget);
     } else {
       this.cameraFollowTarget = null;
+      console.log('[BattleScene] Set cameraFollowTarget to null (else)');
     }
   }
 

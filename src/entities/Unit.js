@@ -17,25 +17,19 @@ export class Unit {
     this.radius = definition.role === 'tank' || definition.role === 'elite' ? 19 : 15;
     this.counterType = definition.counterType ?? 'melee';
     this.container = scene.add.container(x, y);
-    // Restrict rendering to battlefieldCamera only (array index 0 = bit 0 = 1)
-    this.container.cameraFilter = 1;
+    // cameraFilter removed - using uiCamera.ignore() instead for proper camera separation
     this.body = scene.add.circle(0, 0, this.radius, team === 'player' ? 0x2eaa70 : 0xc7474d, 1)
       .setStrokeStyle(3, 0xffffff, 0.9);
-    this.body.cameraFilter = 1;
     this.face = scene.add.text(0, -2, definition.emoji, {
       fontFamily: 'Arial, sans-serif', fontSize: '25px'
     }).setOrigin(0.5);
-    this.face.cameraFilter = 1;
     this.barBg = scene.add.rectangle(0, -this.radius - 10, 34, 5, 0x202020).setOrigin(0.5);
-    this.barBg.cameraFilter = 1;
     this.bar = scene.add.rectangle(-17, -this.radius - 10, 34, 5, 0x65e572).setOrigin(0, 0.5);
-    this.bar.cameraFilter = 1;
     this.container.add([this.body, this.face, this.barBg, this.bar]);
     this.nameText = scene.add.text(0, this.radius + 5, definition.name.split(' ')[0], {
       fontFamily: 'Arial, sans-serif', fontSize: '10px', color: '#ffffff',
       stroke: '#17231f', strokeThickness: 3
     }).setOrigin(0.5, 0);
-    this.nameText.cameraFilter = 1;
     this.container.add(this.nameText);
     this.container.setDepth(10);
   }
