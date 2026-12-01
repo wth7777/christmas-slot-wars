@@ -17,6 +17,7 @@
       height: 100dvh;
       overflow: hidden;
       background: #102b25;
+      touch-action: none;
     }
     #game {
       width: 100%;
@@ -26,12 +27,17 @@
       /* Safe area padding for notched devices */
       padding: env(safe-area-inset-top) env(safe-area-inset-right)
                env(safe-area-inset-bottom) env(safe-area-inset-left);
+      touch-action: none;
     }
     /* Prevent zoom on input focus (iOS) */
     @media screen and (max-width: 768px) {
       input, select, textarea {
         font-size: 16px;
       }
+    }
+    /* Ensure canvas receives touch events */
+    canvas {
+      touch-action: none;
     }
   </style>
 </head>
