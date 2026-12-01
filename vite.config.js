@@ -7,6 +7,6 @@ export default defineConfig({
   build: { 
     outDir: 'dist', 
     emptyOutDir: true,
-    minify: false // Disabled due to minifier issues
+    minify: 'esbuild' // Use esbuild minifier instead of terser
   }
 });
