@@ -1,11 +1,17 @@
 import Phaser from 'phaser';
 import { getCounterMultiplier } from '../data/units.js';
 
-// Sprite sizes - all sprites are 64x64, scaled to battlefield units
-const SPRITE_SCALE = 0.35; // Scale 64x64 to ~22px
+// Sprite sizes - all sprites are 64x64 sheets, scaled for battlefield display.
+// SPRITE_SCALE is VISUAL ONLY: characters occupy ~30-49x36-42px inside each frame
+// (measured alpha bounding boxes), so 0.8 renders them ~34px tall on screen —
+// clearly recognizable on a phone. SPRITE_RADIUS (hitbox/logic) is unchanged.
+const SPRITE_SCALE = 0.8;
 const SPRITE_WIDTH = 64 * SPRITE_SCALE;
 const SPRITE_HEIGHT = 64 * SPRITE_SCALE;
-const SPRITE_RADIUS = 12; // Collision radius
+const SPRITE_RADIUS = 12; // Collision radius (gameplay logic - do not change)
+// Visual anchor offsets derived from the display size
+const BAR_Y = -(SPRITE_HEIGHT / 2 + 3);
+const NAME_Y = -(SPRITE_HEIGHT / 2 + 9);
 
 export class Unit {
   constructor(scene, team, definition, x, y, worldLeft = 0, worldRight = 2400) {
@@ -47,13 +53,13 @@ export class Unit {
       this.createPlaceholder();
     }
     
-    // Health bar
-    this.barBg = scene.add.rectangle(0, this.radius + 8, 34, 5, 0x202020).setOrigin(0, 0.5);
-    this.bar = scene.add.rectangle(-17, this.radius + 8, 34, 5, 0x65e572).setOrigin(0, 0.5);
+    // Health bar (positioned above the larger sprite)
+    this.barBg = scene.add.rectangle(0, BAR_Y, 34, 5, 0x202020).setOrigin(0, 0.5);
+    this.bar = scene.add.rectangle(-17, BAR_Y, 34, 5, 0x65e572).setOrigin(0, 0.5);
     this.container.add([this.barBg, this.bar]);
     
     // Unit name above sprite
-    this.nameText = scene.add.text(0, -40, definition.name.split(' ')[0], {
+    this.nameText = scene.add.text(0, NAME_Y, definition.name.split(' ')[0], {
       fontFamily: 'Arial, sans-serif', fontSize: '10px', color: '#ffffff',
       stroke: '#17231f', strokeThickness: 3
     }).setOrigin(0.5, 0);
@@ -62,7 +68,9 @@ export class Unit {
     // Animation setup
     this.setupAnimations();
     
-    this.container.setDepth(10);
+    // Depth sorts lanes naturally (lower y = drawn in front) while staying
+    // above world decor (depth 0-8) and below projectiles (depth 20)
+    this.container.setDepth(10 + y / 1000);
   }
   
   createSprite(spriteId) {
@@ -239,6 +247,7 @@ export class Unit {
     const color = this.definition.projectile ? 0x8deaff : 0xffdf8a;
     const projectile = this.scene.add.circle(this.x, this.y - 5, this.definition.projectile ? 5 : 3, color);
     projectile.setDepth(20);
+    this.scene.registerWorldObject?.(projectile);
     
     // Show counter indicator
     if (multiplier > 1.0) {
@@ -246,6 +255,7 @@ export class Unit {
         fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ffff00',
         stroke: '#000000', strokeThickness: 3
       }).setOrigin(0.5).setDepth(25);
+      this.scene.registerWorldObject?.(counterText);
       this.scene.tweens.add({
         targets: counterText,
         y: this.y - 50,
@@ -258,6 +268,7 @@ export class Unit {
         fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#ff8888',
         stroke: '#000000', strokeThickness: 3
       }).setOrigin(0.5).setDepth(25);
+      this.scene.registerWorldObject?.(counterText);
       this.scene.tweens.add({
         targets: counterText,
         y: this.y - 50,

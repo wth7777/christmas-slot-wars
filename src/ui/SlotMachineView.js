@@ -1,428 +1,529 @@
 import Phaser from 'phaser';
+import { RECRUITABLE_UNITS } from '../data/units.js';
 
-const SYMBOLS = [
-  '🎄', '🎅', '🎁', '🦌', '⛄',
-  '🍬', '⭐', '🔔', '🧸', '❄️'
-];
-
-const UNIT_SYMBOLS = {
-  candy_cane_spearman: '🍬',
-  ice_wizard: '❄️',
-  reindeer: '🦌',
-  polar_bear: '🐻‍❄️',
-  krampus: '👹',
-  sleigh_guard: '🎁'
+const PLAYER_THEME = {
+  frame: 0x9c6c25,
+  cabinet: 0x123b2b,
+  trim: 0xf4d58a,
+  windowBg: 0x071b13,
+  accent: 0xffd700,
+  headerColor: '#f4d58a',
+  spinUp: 0xc83232,
+  spinDown: 0x8a2323,
+  btnColor: 0x316d4c
 };
 
+const AI_THEME = {
+  frame: 0x5a2430,
+  cabinet: 0x241019,
+  trim: 0xff9c9c,
+  windowBg: 0x14060b,
+  accent: 0xff6b6b,
+  headerColor: '#ffb3b3',
+  spinUp: 0xc83232,
+  spinDown: 0x8a2323,
+  btnColor: 0x7a2836
+};
+
+// A single reel: holds both a sprite image and an emoji fallback text and
+// switches between them depending on whether the unit's sprite sheet loaded.
+class ReelSlot {
+  constructor(scene, parent, x, y, size) {
+    this.scene = scene;
+    this.size = size;
+    this.holder = scene.add.container(x, y);
+    this.img = scene.add.image(0, 0, '__DEFAULT').setVisible(false);
+    this.txt = scene.add.text(0, 0, '🎁', {
+      fontFamily: 'Arial', fontSize: '40px', color: '#ffffff', align: 'center'
+    }).setOrigin(0.5).setVisible(false);
+    this.holder.add([this.img, this.txt]);
+    parent.add(this.holder);
+    this.display = null;
+  }
+
+  setDisplay(display) {
+    this.display = display;
+    if (display && display.kind === 'sprite') {
+      this.img.setTexture(display.key, 0).setVisible(true);
+      this.img.setScale(this.size / 64);
+      this.txt.setVisible(false);
+    } else {
+      const char = display ? display.char : '🎁';
+      this.txt.setText(char).setFontSize(this.size * 0.85).setVisible(true);
+      this.img.setVisible(false);
+    }
+  }
+
+  setRandom(pool) {
+    if (pool.length > 0) {
+      this.setDisplay(Phaser.Utils.Array.GetRandom(pool));
+    }
+  }
+
+  setX(x) { this.holder.x = x; }
+  destroy() { this.holder.destroy(); }
+}
+
 export default class SlotMachineView extends Phaser.GameObjects.Container {
-  constructor(scene, x, y, options = {}) {
-    super(scene, x, y);
+  constructor(scene, options = {}) {
+    super(scene, options.x ?? 0, options.y ?? 0);
 
     this.scene = scene;
-    this.width = options.width ?? 440;
-    this.height = options.height ?? 190;
-    this.isLandscape = options.isLandscape ?? (this.width > this.height);
+    this.mode = options.mode ?? 'player';      // 'player' | 'ai'
+    this.width = options.width ?? 240;
+    this.height = options.height ?? 280;
+    this.isLandscape = options.isLandscape ?? true;
+    this.theme = this.mode === 'ai' ? AI_THEME : PLAYER_THEME;
 
     this.isSpinning = false;
-    this.symbolTextures = new Map();
     this.onSpinCallback = null;
+    this.onAutoCallback = null;
+    this.onResetCallback = null;
+    this.pendingSpin = null;
+    this.reels = [];
+
+    // Reel cycle pool: sprite displays for every recruitable unit whose
+    // sheet is loaded, emoji displays otherwise.
+    this.spinPool = [];
+    for (const unit of RECRUITABLE_UNITS) {
+      const key = unit.spriteId && scene.textures.exists(`${unit.spriteId}-idle`)
+        ? `${unit.spriteId}-idle` : null;
+      this.spinPool.push(key ? { kind: 'sprite', key } : { kind: 'emoji', char: unit.emoji ?? '🎁' });
+    }
 
     scene.add.existing(this);
-
-    // Build all components with proper layout
     this.buildLayout();
-
     this.setSize(this.width, this.height);
   }
 
+  // Layout: 'tall' side panel (landscape) vs 'wide' strip (portrait)
+  get isTall() {
+    return this.height >= this.width * 0.85;
+  }
+
   buildLayout() {
-    // Four-region layout from top to bottom:
-    // 1. Header (North Pole Jackpot)
-    // 2. Reel Window (three reels)
-    // 3. Center Label (Selected Creature)
-    // 4. SPIN Button
-    
-    const padding = 12;
-    const headerHeight = this.isLandscape ? 24 : 30;
-    const reelWindowHeight = this.isLandscape ? 70 : 88;
-    const labelHeight = this.isLandscape ? 20 : 24;
-    const buttonHeight = this.isLandscape ? 28 : 34;
-    const gap = 8; // gap between regions
-
-    // Calculate total content height
-    const contentHeight = headerHeight + reelWindowHeight + labelHeight + buttonHeight + gap * 3;
-    
-    // Start from top of container (centered vertically)
-    let currentY = -this.height / 2 + padding;
-
-    // Ensure we don't exceed container height
-    const maxContentHeight = this.height - padding * 2;
-    if (contentHeight > maxContentHeight) {
-      // Scale down proportionally
-      const scale = maxContentHeight / contentHeight;
-      // For simplicity, just reduce reel window height
-      const excess = contentHeight - maxContentHeight;
-      const newReelHeight = Math.max(50, reelWindowHeight - excess);
-      // Recalculate with adjusted reel height
-      // (In practice, the layout system should provide appropriate dimensions)
-    }
+    this.removeAll(true);
+    this.reels = [];
 
     this.buildCabinet();
-    this.buildHeader(currentY, headerHeight);
-    currentY += headerHeight + gap;
-    
-    this.reelWindowTop = currentY;
-    this.reelWindowHeight = reelWindowHeight;
-    this.buildReelWindow(currentY, reelWindowHeight);
-    currentY += reelWindowHeight + gap;
-    
-    this.centerLabelY = currentY;
-    this.buildCenterLabel(currentY, labelHeight);
-    currentY += labelHeight + gap;
-    
-    this.buttonY = currentY;
-    this.buildSpinButton(currentY, buttonHeight);
 
-    // Store bounds for reference
-    this.reelWindowBottom = this.reelWindowTop + reelWindowHeight;
-    this.buttonBottom = this.buttonY + buttonHeight / 2;
+    if (this.isTall) {
+      this.buildTallLayout();
+    } else {
+      this.buildWideLayout();
+    }
   }
 
   buildCabinet() {
     const g = this.scene.add.graphics();
-
-    // Outer gold cabinet
-    g.fillStyle(0x9c6c25, 1);
-    g.fillRoundedRect(
-      -this.width / 2,
-      -this.height / 2,
-      this.width,
-      this.height,
-      22
-    );
-
-    // Inner evergreen cabinet
-    g.fillStyle(0x123b2b, 1);
-    g.fillRoundedRect(
-      -this.width / 2 + 7,
-      -this.height / 2 + 7,
-      this.width - 14,
-      this.height - 14,
-      18
-    );
-
-    // Gold inner trim
-    g.lineStyle(3, 0xf4d58a, 1);
-    g.strokeRoundedRect(
-      -this.width / 2 + 13,
-      -this.height / 2 + 13,
-      this.width - 26,
-      this.height - 26,
-      14
-    );
-
+    g.fillStyle(this.theme.frame, 1);
+    g.fillRoundedRect(-this.width / 2, -this.height / 2, this.width, this.height, 16);
+    g.fillStyle(this.theme.cabinet, 1);
+    g.fillRoundedRect(-this.width / 2 + 5, -this.height / 2 + 5, this.width - 10, this.height - 10, 13);
+    g.lineStyle(2, this.theme.trim, 1);
+    g.strokeRoundedRect(-this.width / 2 + 9, -this.height / 2 + 9, this.width - 18, this.height - 18, 10);
     this.add(g);
   }
 
   buildHeader(y, height) {
-    const titleSize = this.isLandscape ? '14px' : '18px';
-    this.title = this.scene.add.text(
-      0,
-      y + height / 2,
-      '❄  NORTH POLE JACKPOT  ❄',
-      {
-        fontFamily: 'Arial',
-        fontSize: titleSize,
-        fontStyle: 'bold',
-        color: '#f4d58a',
-        stroke: '#071b13',
-        strokeThickness: 3
-      }
-    ).setOrigin(0.5);
+    const title = this.mode === 'ai' ? '🤖 AI OPPONENT' : '🎄 YOUR ARMY';
+    const size = this.isTall ? '13px' : '12px';
+    this.headerText = this.scene.add.text(0, y + height / 2, title, {
+      fontFamily: 'Arial', fontSize: size, fontStyle: 'bold',
+      color: this.theme.headerColor, stroke: '#071b13', strokeThickness: 3
+    }).setOrigin(0.5, 0.5);
+    this.add(this.headerText);
 
-    this.add(this.title);
+    this.countText = this.scene.add.text(0, y + height / 2, '', {
+      fontFamily: 'Arial', fontSize: size, fontStyle: 'bold', color: '#ffffff',
+      stroke: '#071b13', strokeThickness: 3
+    }).setOrigin(0.5, 0.5);
+    this.add(this.countText);
+  }
+
+  // Right-aligned count inside the header row
+  updateHeaderText() {
+    if (!this.headerText) return;
+    const title = this.mode === 'ai' ? '🤖 AI OPPONENT' : '🎄 YOUR ARMY';
+    const half = this.width / 2 - 14;
+    this.headerText.setPosition(-half + this.headerText.width / 2 + 2, this.headerText.y);
+    if (this.countText) {
+      this.countText.setPosition(half - this.countText.width / 2 - 2, this.headerText.y);
+    }
+  }
+
+  buildGoldRow(y, height) {
+    this.goldText = this.scene.add.text(0, y + height / 2, '', {
+      fontFamily: 'Arial', fontSize: this.isTall ? '16px' : '14px', fontStyle: 'bold',
+      color: '#ffe6a1', stroke: '#071b13', strokeThickness: 3
+    }).setOrigin(0.5, 0.5);
+    this.add(this.goldText);
   }
 
   buildReelWindow(y, height) {
     const g = this.scene.add.graphics();
-
-    // Reel window background
-    g.fillStyle(0x071b13, 1);
-    g.fillRoundedRect(
-      -this.width / 2 + 20,
-      y,
-      this.width - 40,
-      height,
-      12
-    );
-
-    // Decorative reel separators
-    g.lineStyle(2, 0xb88a3d, 1);
-    g.lineBetween(-this.width / 6, y + 7,
-                 -this.width / 6, y + height - 7);
-    g.lineBetween(this.width / 6, y + 7,
-                  this.width / 6, y + height - 7);
-
+    g.fillStyle(this.theme.windowBg, 1);
+    g.fillRoundedRect(-this.width / 2 + 14, y, this.width - 28, height, 8);
+    g.lineStyle(1, this.theme.trim, 0.6);
+    g.strokeRoundedRect(-this.width / 2 + 14, y, this.width - 28, height, 8);
     this.add(g);
 
-    // Build reels inside the window
-    this.buildReels(y, height);
-  }
-
-  buildReels(y, height) {
-    this.reels = [];
-    this.reelFrames = [];
-
     const reelY = y + height / 2;
-    const spacing = this.width / 3.4;
+    const spacing = (this.width - 28) / 3;
+    const reelSize = Math.min(height - 10, spacing - 8);
+
+    // Center-reel highlight frame: centered exactly on the middle reel (x=0),
+    // sized to enclose the displayed sprite. All character contents are
+    // centered within their 64x64 frames (measured +/-0.5px), so a frame-
+    // centered border is creature-centered for every character.
+    const frame = this.scene.add.graphics();
+    frame.lineStyle(3, this.theme.accent, 1);
+    const borderWidth = Math.min(reelSize + 8, spacing);
+    frame.strokeRoundedRect(-borderWidth / 2, y + 4, borderWidth, height - 8, 5);
+    this.add(frame);
 
     for (let i = 0; i < 3; i++) {
-      const x = (i - 1) * spacing;
-
-      // Create frame for center reel highlight
-      if (i === 1) {
-        const frame = this.scene.add.graphics();
-        frame.lineStyle(4, 0xffd700, 1);
-        const frameWidth = spacing - 16;
-        const frameHeight = height - 10;
-        frame.strokeRoundedRect(x - frameWidth / 2, y + 5, frameWidth, frameHeight, 6);
-        frame.setDepth(10);
-        this.reelFrames.push(frame);
-        this.add(frame);
-      } else {
-        this.reelFrames.push(null);
-      }
-
-      const reel = this.scene.add.text(
-        x,
-        reelY,
-        SYMBOLS[i],
-        {
-          fontFamily: 'Arial',
-          fontSize: this.isLandscape ? '40px' : '52px',
-          color: '#ffffff',
-          align: 'center'
-        }
-      ).setOrigin(0.5);
-
-      this.add(reel);
+      const x = -spacing + i * spacing;
+      const reel = new ReelSlot(this.scene, this, x, reelY, reelSize);
+      reel.setRandom(this.spinPool);
       this.reels.push(reel);
     }
   }
 
-  buildCenterLabel(y, height) {
-    this.centerLabel = this.scene.add.text(
-      0,
-      y + height / 2,
-      '🎯  SELECTED CREATURE  🎯',
-      {
-        fontFamily: 'Arial',
-        fontSize: this.isLandscape ? '12px' : '14px',
-        fontStyle: 'bold',
-        color: '#ffd700',
-        stroke: '#071b13',
-        strokeThickness: 3
-      }
-    ).setOrigin(0.5).setAlpha(0.9);
-    this.add(this.centerLabel);
+  buildNameLabel(y, height) {
+    this.nameLabel = this.scene.add.text(0, y + height / 2, '', {
+      fontFamily: 'Arial', fontSize: this.isTall ? '13px' : '12px', fontStyle: 'bold',
+      color: '#ffffff', stroke: '#071b13', strokeThickness: 3,
+      wordWrap: { width: this.width - 24 }
+    }).setOrigin(0.5, 0.5);
+    this.add(this.nameLabel);
   }
 
-  buildSpinButton(y, height) {
-    this.spinButtonBg = this.scene.add.graphics();
-    this.spinButtonBg.fillStyle(0xc83232, 1);
-    const btnWidth = this.isLandscape ? 140 : 164;
-    this.spinButtonBg.fillRoundedRect(-btnWidth / 2, y, btnWidth, height, 8);
-    this.spinButtonBg.lineStyle(2, 0xf4d58a, 1);
-    this.spinButtonBg.strokeRoundedRect(-btnWidth / 2, y, btnWidth, height, 8);
+  buildStatus(y, height) {
+    this.statusText = this.scene.add.text(0, y + height / 2, '', {
+      fontFamily: 'Arial', fontSize: this.isTall ? '10px' : '10px',
+      color: '#cfe8d8', stroke: '#071b13', strokeThickness: 2,
+      wordWrap: { width: this.width - 22 }, align: 'center'
+    }).setOrigin(0.5, 0.5);
+    this.add(this.statusText);
+  }
 
+  buildSpinButton(y, height, cx = 0, widthLimit = null) {
+    this.spinButtonY = y + height / 2;
+    this.spinButtonW = Math.min((widthLimit ?? this.width) - 28, this.isTall ? 170 : 200);
+    this.spinButtonH = height;
+    this.spinButtonCx = cx;
+
+    this.spinButtonBg = this.scene.add.graphics();
+    this.drawSpinButton(this.theme.spinUp);
     this.add(this.spinButtonBg);
 
-    this.spinLabel = this.scene.add.text(
-      0,
-      y + height / 2 + 1,
-      '🎰  SPIN  🎰',
-      {
-        fontFamily: 'Arial',
-        fontSize: this.isLandscape ? '14px' : '18px',
-        fontStyle: 'bold',
-        color: '#fff8e7'
-      }
-    ).setOrigin(0.5);
-
+    this.spinLabel = this.scene.add.text(cx, this.spinButtonY, '🎰  SPIN  🎰', {
+      fontFamily: 'Arial', fontSize: this.isTall ? '15px' : '14px', fontStyle: 'bold', color: '#fff8e7'
+    }).setOrigin(0.5, 0.5);
     this.add(this.spinLabel);
 
-    // Store button geometry for hit zone positioning
-    this.spinButtonY = y + height / 2;
-    this.spinButtonWidth = btnWidth;
-    this.spinButtonHeight = height;
-
-    this.createSpinHitZone();
-  }
-
-  createSpinHitZone() {
-    this.spinZone = this.scene.add.zone(
-      0,
-      this.spinButtonY,
-      this.spinButtonWidth,
-      this.spinButtonHeight
-    )
-    .setOrigin(0.5)
-    .setInteractive({ useHandCursor: true })
-    .setScrollFactor(0)
-    .setDepth(1000);
-
+    this.spinZone = this.scene.add.zone(cx, this.spinButtonY, this.spinButtonW + 10, height + 8)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
     this.spinZone.on('pointerdown', () => {
       if (this.isSpinning) return;
-      if (this.onSpinCallback) {
-        this.onSpinCallback();
-      }
+      this.onSpinCallback?.();
     });
-
     this.add(this.spinZone);
   }
 
-  setSpinCallback(callback) {
-    this.onSpinCallback = callback;
+  drawSpinButton(color) {
+    this.spinButtonBg.clear();
+    this.spinButtonBg.fillStyle(color, 1);
+    const cx = this.spinButtonCx ?? 0;
+    this.spinButtonBg.fillRoundedRect(cx - this.spinButtonW / 2, this.spinButtonY - this.spinButtonH / 2, this.spinButtonW, this.spinButtonH, 7);
+    this.spinButtonBg.lineStyle(2, this.theme.trim, 1);
+    this.spinButtonBg.strokeRoundedRect(cx - this.spinButtonW / 2, this.spinButtonY - this.spinButtonH / 2, this.spinButtonW, this.spinButtonH, 7);
   }
 
-  getUnitSymbol(unit) {
-    if (!unit) return '🎁';
+  buildSmallButtons(y, height, cx = 0, span = null) {
+    const half = (span ?? (this.width - 28)) / 2;
+    this.autoBtn = this.makeSmallButton(cx - half / 2, y + height / 2, half - 4, height, 'AUTO: OFF', () => this.onAutoCallback?.());
+    this.resetBtn = this.makeSmallButton(cx + half / 2, y + height / 2, half - 4, height, 'RESET', () => this.onResetCallback?.());
+  }
 
-    const textureKey = this.symbolTextures.get(unit.id);
-    if (textureKey && this.scene.textures.exists(textureKey)) {
-      return { textureKey };
+  makeSmallButton(x, y, w, h, label, cb) {
+    const bg = this.scene.add.graphics();
+    bg.fillStyle(this.theme.btnColor, 1);
+    bg.fillRoundedRect(x - w / 2, y - h / 2, w, h, 6);
+    bg.lineStyle(1, this.theme.trim, 0.9);
+    bg.strokeRoundedRect(x - w / 2, y - h / 2, w, h, 6);
+    this.add(bg);
+
+    const txt = this.scene.add.text(x, y, label, {
+      fontFamily: 'Arial', fontSize: '11px', fontStyle: 'bold', color: '#ffffff'
+    }).setOrigin(0.5, 0.5);
+    this.add(txt);
+
+    const zone = this.scene.add.zone(x, y, w + 8, h + 6).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    zone.on('pointerdown', cb);
+    this.add(zone);
+
+    return { bg, txt, zone, x, y, w, h };
+  }
+
+  // ---- Tall (landscape side panel): vertical stack ----
+  buildTallLayout() {
+    const pad = 10;
+    const gap = 5;
+    let y = -this.height / 2 + pad;
+
+    const headerH = 18;
+    const goldH = 20;
+    const nameH = 16;
+    const statusH = 24;
+    const spinH = 30;
+    const smallH = 22;
+    const hasControls = this.mode === 'player';
+
+    const fixed = headerH + goldH + nameH + statusH + spinH + (hasControls ? smallH : 0) + gap * (hasControls ? 6 : 5);
+    const reelH = Phaser.Math.Clamp(this.height - pad * 2 - fixed, 44, 78);
+
+    this.buildHeader(y, headerH); y += headerH + gap;
+    this.buildGoldRow(y, goldH); y += goldH + gap;
+    this.buildReelWindow(y, reelH); y += reelH + gap;
+    this.buildNameLabel(y, nameH); y += nameH + gap;
+    this.buildStatus(y, statusH); y += statusH + gap;
+
+    if (hasControls) {
+      this.buildSpinButton(y, spinH); y += spinH + gap;
+      this.buildSmallButtons(y, smallH);
+    } else {
+      this.spinButtonBg = null;
+      this.spinLabel = null;
+    }
+    this.updateHeaderText();
+  }
+
+  // ---- Wide (portrait strip): reels left, info right ----
+  buildWideLayout() {
+    const pad = 8;
+    const gap = 4;
+    const top = -this.height / 2 + pad;
+
+    const headerH = 16;
+    this.buildHeader(top, headerH);
+
+    const contentTop = top + headerH + gap;
+    const contentH = this.height - pad * 2 - headerH - gap;
+
+    const hasControls = this.mode === 'player';
+    const rightW = this.width * 0.46;
+    const reelW = this.width - rightW - pad * 2 - gap;
+
+    // Reel window on the left
+    const reelH = Math.min(contentH, 96);
+    const reelCenterY = contentTop + contentH / 2;
+    const reelWinY = reelCenterY - reelH / 2;
+
+    const g = this.scene.add.graphics();
+    g.fillStyle(this.theme.windowBg, 1);
+    g.fillRoundedRect(-this.width / 2 + pad, reelWinY, reelW, reelH, 8);
+    this.add(g);
+
+    const frame = this.scene.add.graphics();
+    frame.lineStyle(3, this.theme.accent, 1);
+    const spacing = reelW / 3;
+    const reelSize = Math.min(reelH - 8, spacing - 6);
+    // Highlight centered exactly on the middle reel (same rule as tall mode):
+    // x of middle reel = -width/2 + pad + 1.5*spacing; sized to enclose it.
+    const borderWidth = Math.min(reelSize + 8, spacing);
+    const centerReelX = -this.width / 2 + pad + spacing * 1.5;
+    frame.strokeRoundedRect(centerReelX - borderWidth / 2, reelWinY + 4, borderWidth, reelH - 8, 5);
+    this.add(frame);
+
+    for (let i = 0; i < 3; i++) {
+      const x = -this.width / 2 + pad + spacing * (i + 0.5);
+      const reel = new ReelSlot(this.scene, this, x, reelCenterY, reelSize);
+      reel.setRandom(this.spinPool);
+      this.reels.push(reel);
     }
 
-    if (unit.symbol) return unit.symbol;
-    if (unit.emoji) return unit.emoji;
-    if (unit.icon) return unit.icon;
+    // Right column
+    const colLeft = -this.width / 2 + pad + reelW + gap;
+    const colWidth = rightW;
+    let cy = contentTop;
+    const goldH = 16;
+    const nameH = 15;
+    const spinH = hasControls ? 26 : 0;
+    const smallH = hasControls ? 20 : 0;
+    const statusH = Math.max(14, contentH - goldH - nameH - spinH - smallH - gap * (hasControls ? 4 : 2));
 
-    return UNIT_SYMBOLS[unit.id] ?? '🎁';
+    this.goldText = this.scene.add.text(colLeft + colWidth / 2, cy + goldH / 2, '', {
+      fontFamily: 'Arial', fontSize: '13px', fontStyle: 'bold',
+      color: '#ffe6a1', stroke: '#071b13', strokeThickness: 3
+    }).setOrigin(0.5, 0.5);
+    this.add(this.goldText);
+    cy += goldH + gap;
+
+    this.nameLabel = this.scene.add.text(colLeft + colWidth / 2, cy + nameH / 2, '', {
+      fontFamily: 'Arial', fontSize: '11px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#071b13', strokeThickness: 3, wordWrap: { width: colWidth }
+    }).setOrigin(0.5, 0.5);
+    this.add(this.nameLabel);
+    cy += nameH + gap;
+
+    this.statusText = this.scene.add.text(colLeft + colWidth / 2, cy + statusH / 2, '', {
+      fontFamily: 'Arial', fontSize: '9px', color: '#cfe8d8',
+      stroke: '#071b13', strokeThickness: 2, wordWrap: { width: colWidth }, align: 'center'
+    }).setOrigin(0.5, 0.5);
+    this.add(this.statusText);
+    cy += statusH + gap;
+
+    if (hasControls) {
+      const btnCx = colLeft + colWidth / 2;
+      this.buildSpinButton(cy, spinH, btnCx, colWidth);
+      cy += spinH + gap;
+      this.buildSmallButtons(cy, smallH, btnCx, colWidth);
+    } else {
+      this.spinButtonBg = null;
+      this.spinLabel = null;
+    }
+    this.updateHeaderText();
   }
 
-  registerSymbolTexture(unitId, textureKey) {
-    this.symbolTextures.set(unitId, textureKey);
+  // ---------- Public API ----------
+
+  setSpinCallback(cb) { this.onSpinCallback = cb; }
+  setAutoCallback(cb) { this.onAutoCallback = cb; }
+  setResetCallback(cb) { this.onResetCallback = cb; }
+
+  setGold(amount) {
+    if (this.goldText) this.goldText.setText(`🪙 ${amount}`);
+  }
+
+  setCount(n) {
+    if (this.countText) {
+      this.countText.setText(this.mode === 'ai' ? `x${n}` : `Units: ${n}`);
+      this.updateHeaderText();
+    }
+  }
+
+  setAutoLabel(label) {
+    if (this.autoBtn) this.autoBtn.txt.setText(label);
+  }
+
+  setStatus(text) {
+    if (this.statusText) this.statusText.setText(text);
+  }
+
+  setUnitName(unit, spinning) {
+    if (!this.nameLabel) return;
+    if (!unit) {
+      this.nameLabel.setText(this.mode === 'ai' ? 'Waiting...' : 'Ready to spin!');
+    } else {
+      this.nameLabel.setText(spinning ? `${unit.name}...` : `${unit.name}`);
+    }
+  }
+
+  resetReels() {
+    for (const reel of this.reels) {
+      reel.setRandom(this.spinPool);
+      reel.holder.setScale(1);
+    }
+    this.setUnitName(null, false);
   }
 
   setSpinningState(spinning) {
     this.isSpinning = spinning;
 
-    this.spinLabel.setText(
-      spinning ? '❄  SPINNING...  ❄' : '🎰  SPIN  🎰'
-    );
-
-    this.spinLabel.setAlpha(spinning ? 0.65 : 1);
-
-    if (this.spinButtonBg) {
-      this.spinButtonBg.clear();
-      const btnWidth = this.isLandscape ? 140 : 164;
-      const btnHeight = this.isLandscape ? 28 : 34;
-      if (spinning) {
-        this.spinButtonBg.fillStyle(0x8a2323, 1);
-      } else {
-        this.spinButtonBg.fillStyle(0xc83232, 1);
-      }
-      this.spinButtonBg.fillRoundedRect(-btnWidth / 2, this.spinButtonY - btnHeight / 2, btnWidth, btnHeight, 8);
-      this.spinButtonBg.lineStyle(2, 0xf4d58a, 1);
-      this.spinButtonBg.strokeRoundedRect(-btnWidth / 2, this.spinButtonY - btnHeight / 2, btnWidth, btnHeight, 8);
+    if (this.spinLabel) {
+      this.spinLabel.setText(spinning ? '❄  SPINNING  ❄' : '🎰  SPIN  🎰');
+      this.spinLabel.setAlpha(spinning ? 0.65 : 1);
     }
-
-    if (spinning && this.centerLabel) {
-      this.scene.tweens.add({
-        targets: this.centerLabel,
-        alpha: { from: 0.9, to: 1 },
-        scale: { from: 1, to: 1.1 },
-        duration: 500,
-        yoyo: true,
-        repeat: -1
-      });
-    } else if (this.centerLabel) {
-      this.scene.tweens.killTweensOf(this.centerLabel);
-      this.centerLabel.setAlpha(0.9);
-      this.centerLabel.setScale(1);
+    if (this.spinButtonBg && this.spinButtonY !== undefined) {
+      this.drawSpinButton(spinning ? this.theme.spinDown : this.theme.spinUp);
     }
   }
 
+  resolveDisplay(unit) {
+    if (!unit) return { kind: 'emoji', char: '🎁' };
+    const key = unit.spriteId && this.scene.textures.exists(`${unit.spriteId}-idle`)
+      ? `${unit.spriteId}-idle` : null;
+    return key ? { kind: 'sprite', key } : { kind: 'emoji', char: unit.emoji ?? '🎁' };
+  }
+
+  // Spin animation: reels cycle random recruits, center reel settles on the
+  // result. If a spin is already running, the result is queued.
   spin(resultUnit, onComplete) {
-    if (this.isSpinning) return;
-
-    this.setSpinningState(true);
-
-    const finalSymbol = this.getUnitSymbol(resultUnit);
-
-    const sideSymbols = [
-      Phaser.Utils.Array.GetRandom(SYMBOLS),
-      Phaser.Utils.Array.GetRandom(SYMBOLS)
-    ];
-
-    const finalSymbols = [
-      sideSymbols[0],
-      finalSymbol,
-      sideSymbols[1]
-    ];
-
-    if (this.reelFrames[1]) {
-      this.scene.tweens.add({
-        targets: this.reelFrames[1],
-        alpha: { from: 1, to: 0.5 },
-        duration: 200,
-        yoyo: true,
-        repeat: -1
-      });
+    if (this.isSpinning) {
+      this.pendingSpin = { resultUnit, onComplete };
+      return;
     }
 
+    this.setSpinningState(true);
+    const finalDisplay = this.resolveDisplay(resultUnit);
+    const sidePool = this.spinPool.length ? this.spinPool : [finalDisplay];
+    let finished = 0;
+
     this.reels.forEach((reel, index) => {
-      const duration = 850 + index * 300;
+      const isCenter = index === 1;
+      const cycles = 6 + index * 2;
+      const timer = this.scene.time.addEvent({
+        delay: 70,
+        repeat: cycles,
+        callback: () => reel.setRandom(sidePool)
+      });
 
       this.scene.tweens.add({
-        targets: reel,
+        targets: reel.holder,
         scaleX: 0.15,
-        duration: 90,
+        duration: 80,
         yoyo: true,
-        repeat: Math.floor(duration / 90),
-        onRepeat: () => {
-          reel.setText(Phaser.Utils.Array.GetRandom(SYMBOLS));
-        },
+        repeat: cycles,
         onComplete: () => {
-          reel.setText(finalSymbols[index]);
-          reel.setScale(1);
+          timer.remove();
+          reel.setDisplay(isCenter ? finalDisplay : reel.display || finalDisplay);
+          reel.holder.setScale(1);
 
-          if (index === 2) {
-            this.scene.tweens.add({
-              targets: reel,
-              scale: 1.2,
-              duration: 130,
-              yoyo: true,
-              onComplete: () => {
-                if (this.reelFrames[1]) {
-                  this.scene.tweens.killTweensOf(this.reelFrames[1]);
-                  this.reelFrames[1].setAlpha(1);
-                }
-
+          this.scene.tweens.add({
+            targets: reel.holder,
+            scale: 1.18,
+            duration: 120,
+            yoyo: true,
+            onComplete: () => {
+              reel.holder.setScale(1);
+              finished++;
+              if (finished === this.reels.length) {
                 this.setSpinningState(false);
+                this.setUnitName(resultUnit, false);
+                onComplete?.(resultUnit);
 
-                if (typeof onComplete === 'function') {
-                  onComplete(resultUnit);
+                if (this.pendingSpin) {
+                  const next = this.pendingSpin;
+                  this.pendingSpin = null;
+                  this.scene.time.delayedCall(150, () => this.spin(next.resultUnit, next.onComplete));
                 }
               }
-            });
-          }
+            }
+          });
         }
       });
     });
+
+    this.setUnitName(resultUnit, true);
   }
 
   resize(width, height, isLandscape) {
-    const wasLandscape = this.isLandscape;
+    const sizeChanged = Math.abs(this.width - width) > 10 || Math.abs(this.height - height) > 10;
+    const orientationChanged = isLandscape !== undefined && isLandscape !== this.isLandscape;
+    if (!sizeChanged && !orientationChanged) return;
+
     this.width = width;
     this.height = height;
-    this.isLandscape = isLandscape ?? (width > height);
+    if (isLandscape !== undefined) this.isLandscape = isLandscape;
+    this.buildLayout();
+    this.setSize(width, height);
+  }
 
-    // Only rebuild if orientation changed or size changed significantly
-    if (wasLandscape !== this.isLandscape || Math.abs(this.width - width) > 20 || Math.abs(this.height - height) > 20) {
-      this.removeAll(true);
-      this.buildLayout();
-      this.setSize(width, height);
-    }
+  destroy(fromScene) {
+    this.reels = [];
+    super.destroy(fromScene);
   }
 }
