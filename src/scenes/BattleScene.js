@@ -18,7 +18,6 @@ export class BattleScene extends Phaser.Scene {
     this.units = [];
     this.playerGold = BALANCE.startingGold;
     this.enemyGold = BALANCE.startingGold;
-    // Fix: Initialize to current time to prevent immediate victory condition triggering
     const now = Date.now();
     this.lastPlayerSpawn = now;
     this.lastEnemySpawn = now;
@@ -106,7 +105,87 @@ export class BattleScene extends Phaser.Scene {
     this.enemyBaseMarker = null;
   }
 
+  preload() {
+    // Store sprite metadata for manual loading
+    this.spriteMetadata = [];
+
+    const spriteIds = [
+      'gingerbread-fighter',
+      'elf-archer',
+      'snowman-soldier',
+      'candy-cane-skeleton',
+      'nutcracker-guard',
+      'frost-wizard',
+      'reindeer-lancer',
+      'yeti-brute',
+      'grinch-warrior',  // Elite unit
+      'santa-warrior',   // Elite unit
+      'ice-knight'       // Elite unit
+    ];
+
+    const animTypes = ['idle', 'walk', 'attack', 'hurt', 'die'];
+
+    // Collect sprite metadata - will load manually
+    // Use import.meta.env.BASE_URL for correct base path (GitHub Pages, etc.)
+    const BASE_URL = import.meta.env.BASE_URL || '/';
+    for (const spriteId of spriteIds) {
+      for (const animType of animTypes) {
+        const key = `${spriteId}-${animType}`;
+        const url = `${BASE_URL}assets/sprites/${spriteId}/${animType}.png`;
+        this.spriteMetadata.push({ key, url });
+      }
+    }
+  }
+
   create() {
+    // First, manually load all sprites before proceeding
+    this.loadSpritesManually().then(() => {
+      this.loadComplete = true;
+      this.initGame();
+    }).catch(error => {
+      console.error('[BattleScene] Failed to load sprites:', error);
+    });
+  }
+
+  // Manual sprite loading to bypass broken Phaser.loader with Vite
+  async loadSpritesManually() {
+    for (const { key, url } of this.spriteMetadata) {
+      try {
+        // Fetch the sprite image
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} for ${url}`);
+        }
+
+        // Verify it's actually a PNG image
+        const contentType = response.headers.get('content-type');
+        if (contentType && !contentType.includes('image')) {
+          throw new Error(`Expected image, got ${contentType} for ${url}`);
+        }
+
+        // Convert to Image
+        const img = new Image();
+        const blob = await response.blob();
+        img.src = URL.createObjectURL(blob);
+
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+        });
+
+        // Add to Phaser's texture manager as a spritesheet
+        // Frame: 64x64, 4 frames horizontally
+        this.textures.addSpriteSheet(key, img, {
+          frameWidth: 64,
+          frameHeight: 64
+        });
+      } catch (error) {
+        console.error('[loadSpritesManually] ERROR loading', key, ':', error.message);
+      }
+    }
+  }
+
+  initGame() {
     // ========== SET UP TWO CAMERAS ==========
     // IMPORTANT: Phaser's cameras.main is the DEFAULT camera created at scene start with id=0.
     // When we call cameras.add(), it creates additional cameras id=1, 2, etc.
@@ -217,15 +296,6 @@ export class BattleScene extends Phaser.Scene {
   }
 
   setupCameraIgnore() {
-    // With camera IDs: uiCamera=0, battlefieldCamera=1
-    // 
-    // Default cameraFilter=0 for all objects: renders on ALL cameras
-    // 
-    // Strategy:
-    //   - Use setScrollFactor(0) for UI elements to keep them fixed while camera scrolls
-    //   - Use camera.ignore() to have battlefieldCamera ignore UI elements
-    //   - World elements render on both cameras, but have different viewports
-    
     const uiElements = [
       this.hudBg, this.titleText, this.goldText, this.playerCount,
       this.enemyGoldText, this.enemyCount, this.slotName, this.slotOdds,
@@ -238,22 +308,16 @@ export class BattleScene extends Phaser.Scene {
       this.minimap?.hitZone
     ].filter(Boolean);
 
-    // UI elements: use setScrollFactor(0) to keep them fixed while camera scrolls
-    // Have Battlefield camera ignore UI elements completely
     for (const el of uiElements) {
       if (el) {
         el.setScrollFactor(0);
-        // Ensure depth is high enough for UI
         if (el.setDepth) el.setDepth(Math.max(el.depth || 0, 100));
-        // Have battlefield camera ignore UI elements
         if (this.battlefieldCamera) {
           this.battlefieldCamera.ignore(el);
         }
       }
     }
 
-    // World elements: default cameraFilter=0 renders on all cameras
-    // They will only be visible through the battlefield camera's viewport
     const worldElements = [
       this.worldBg, this.hill1, this.hill2, this.ground, this.groundLine,
       this.lane, ...(this.decorations || []), ...(this.snow || []),
@@ -264,14 +328,12 @@ export class BattleScene extends Phaser.Scene {
 
     for (const el of worldElements) {
       if (el) {
-        // Ensure battlefield camera renders these
         if (this.battlefieldCamera) {
           this.battlefieldCamera.renderList.push(el);
         }
       }
     }
     
-    // Units also render on battlefieldCamera
     for (const unit of this.units) {
       if (unit?.container) {
         if (this.battlefieldCamera) {
@@ -281,7 +343,6 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  // Use Phaser's scale dimensions directly (RESIZE mode already handles device pixels correctly)
   getCanvasSize() {
     return { width: this.scale.width, height: this.scale.height };
   }
@@ -296,22 +357,6 @@ export class BattleScene extends Phaser.Scene {
       this.layout = this.calculatePortraitLayout(width, height);
     }
 
-    // Layout diagnostics
-    console.log('[Layout]', {
-      canvasWidth: width,
-      canvasHeight: height,
-      orientation: width > height ? 'landscape' : 'portrait',
-      hud: this.layout.hud,
-      slotMachine: this.layout.slotMachine,
-      battlefield: this.layout.battlefield,
-      minimap: this.layout.minimap,
-      cameraViewport: this.layout.cameraViewport,
-      cameraScrollX: this.battlefieldCamera.scrollX,
-      cameraWidth: this.battlefieldCamera.width,
-      cameraHeight: this.battlefieldCamera.height
-    });
-
-    // Verify all sections fit within canvas
     this.validateLayout(width, height);
   }
 
@@ -399,11 +444,11 @@ export class BattleScene extends Phaser.Scene {
     if (!this._layoutInitialized) return;
     const prevCameraWidth = this.battlefieldCamera?.width ?? 0;
     const prevScrollX = this.battlefieldCamera?.scrollX ?? 0;
-    
+
     this.updateLayout();
     this.repositionUI();
     this.updateCameraViewport();
-    
+
     if (this.battlefieldCamera) {
       const maxScrollX = this.battleWorldRight - this.battlefieldCamera.width;
       if (this.battlefieldCamera.width === prevCameraWidth) {
@@ -413,10 +458,9 @@ export class BattleScene extends Phaser.Scene {
         this.battlefieldCamera.scrollX = Phaser.Math.Clamp(
           relativePos * this.battlefieldCamera.width,
           this.battleWorldLeft,
-          maxScrollX
+          this.battleWorldRight - this.battlefieldCamera.width
         );
       }
-      // CRITICAL: Force worldView update
       if (this.battlefieldCamera._worldView) {
         this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
         this.battlefieldCamera.dirty = true;
@@ -432,20 +476,11 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.forceLayoutRefresh();
-
-    console.log('[Layout]', {
-      width: this.scale.width,
-      height: this.scale.height,
-      cameraViewport: this.layout.cameraViewport,
-      battlefieldHeight: this.layout.battlefield.height,
-      cameraScrollX: this.battlefieldCamera.scrollX
-    });
   }
 
   centerCameraOnWorld() {
     if (this.battlefieldCamera) {
       this.battlefieldCamera.scrollX = (this.battleWorldWidth - this.battlefieldCamera.width) / 2;
-      // CRITICAL: Force worldView update
       if (this.battlefieldCamera._worldView) {
         this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
         this.battlefieldCamera.dirty = true;
@@ -453,7 +488,6 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  // Update camera to follow frontline - extracted to prevent minifier issues
   updateCameraFollow() {
     if (this.cameraMode === CameraMode.AUTO_FOLLOW && 
         this.cameraFollowTarget !== null && 
@@ -469,7 +503,6 @@ export class BattleScene extends Phaser.Scene {
         clampedTarget,
         this.cameraFollowSpeed
       );
-      // CRITICAL: Force worldView update
       if (this.battlefieldCamera._worldView) {
         this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
         this.battlefieldCamera.dirty = true;
@@ -670,12 +703,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   createMinimap() {
-    // Use layout if available, otherwise fallback to defaults
     let minimapLayout = null;
     if (this.layout && this.layout.minimap) {
       minimapLayout = this.layout.minimap;
     } else {
-      // Fallback: bottom 50px of canvas
       minimapLayout = {
         x: 0,
         y: this.scale.height - 50,
@@ -685,7 +716,6 @@ export class BattleScene extends Phaser.Scene {
     }
     try {
       this.minimap = new BattleMinimap(this, minimapLayout.x, minimapLayout.y, minimapLayout.width, minimapLayout.height, this.battleWorldWidth, this.battlefieldCamera);
-      console.log('[BattleScene] Minimap created successfully');
     } catch (error) {
       console.error('[BattleScene] Failed to create minimap:', error);
       this.minimap = null;
@@ -727,7 +757,6 @@ export class BattleScene extends Phaser.Scene {
           this.battleWorldLeft,
           this.battleWorldRight - this.battlefieldCamera.width
         );
-        // CRITICAL: Force worldView update
         if (this.battlefieldCamera._worldView) {
           this.battlefieldCamera._worldView.x = this.battlefieldCamera.scrollX;
           this.battlefieldCamera.dirty = true;
@@ -750,7 +779,6 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  // Camera mode management
   enterManualMode() {
     this.cameraMode = CameraMode.MANUAL;
     this.cameraModeChangeTime = this.time.now;
@@ -758,13 +786,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   exitManualMode() {
-    // Exit manual mode - start cooldown timer, but don't immediately switch to AUTO_FOLLOW
-    // The cooldown logic in update() will handle switching back after cameraManualCooldownMs
     this.cameraModeChangeTime = this.time.now;
   }
 
   isManualControlActive() {
-    // Manual control is active if in MANUAL mode, OR within cooldown after exiting manual mode
     if (this.cameraMode === CameraMode.MANUAL) return true;
     return this.time.now < this.cameraModeChangeTime + this.cameraManualCooldownMs;
   }
@@ -886,7 +911,6 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'player', definition, this.playerSpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
-    // Add to battlefield camera render list
     if (unit.container && this.battlefieldCamera) {
       this.battlefieldCamera.renderList.push(unit.container);
     }
@@ -900,7 +924,6 @@ export class BattleScene extends Phaser.Scene {
     const y = this.laneY + (same % 3 - 1) * 27;
     const unit = new Unit(this, 'enemy', definition, this.enemySpawnX, y, this.battleWorldLeft, this.battleWorldRight);
     this.units.push(unit);
-    // Add to battlefield camera render list
     if (unit.container && this.battlefieldCamera) {
       this.battlefieldCamera.renderList.push(unit.container);
     }
@@ -924,7 +947,6 @@ export class BattleScene extends Phaser.Scene {
   update(time, delta) {
     if (this.gameOver) return;
 
-    // Update snow (world coordinates)
     for (const flake of this.snow || []) {
       flake.obj.y += flake.speed * delta / 1000;
       flake.obj.x += flake.drift * delta / 1000;
@@ -934,32 +956,25 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Symmetric economy
     this.playerGold = Math.min(BALANCE.maxGold, this.playerGold + BALANCE.goldPerSecond * delta / 1000);
     this.enemyGold = Math.min(BALANCE.maxGold, this.enemyGold + BALANCE.goldPerSecond * delta / 1000);
 
-    // Try AI spawn if gold became available
     if (this.aiSpawnPending) {
       this.tryAISpawn();
     }
 
-    // Auto-spawn for player
     if (this.auto && !this.slotMachineView.isSpinning && !this.playerSpinInProgress && time - this.lastPlayerSpawn >= BALANCE.recruitInterval) {
       this.startPlayerSpin();
       this.lastPlayerSpawn = time;
     }
 
-    // Update units
     for (const unit of [...this.units]) unit.update(delta, this.units, time);
     if (this.units.length > 100) this.units = this.units.filter(u => u.alive);
 
     this.updateHud();
 
-    // ========== CAMERA FOLLOW LOGIC ==========
-    console.log('[BattleScene] update: START, cameraMode:', this.cameraMode, 'units:', this.units.length);
     const isManualActive = this.isManualControlActive();
 
-    // Switch back to auto-follow after cooldown expires
     if (this.cameraMode === CameraMode.MANUAL) {
       const cooldownExpired = this.time.now >= this.cameraModeChangeTime + this.cameraManualCooldownMs;
       if (cooldownExpired) {
@@ -967,29 +982,19 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // FORCE camera follow target calculation in AUTO_FOLLOW mode
-    // This runs every frame to ensure camera follows battle frontline
-    console.log('[BattleScene] update: calling calculateCameraFollowTarget');
     this.calculateCameraFollowTarget();
-    console.log('[BattleScene] update: after calculateCameraFollowTarget, cameraFollowTarget:', this.cameraFollowTarget);
-
-    // Update camera position
     this.updateCameraFollow();
 
-    // Update minimap with current unit positions - pass the ACTUAL battlefield camera
     if (this.minimap) {
       this.minimap.draw(this.units, this.playerBaseX, this.enemyBaseX, this.battlefieldCamera);
     }
 
-    // Victory/Defeat conditions
     const players = this.units.filter(u => u.alive && u.team === 'player').length;
     const enemies = this.units.filter(u => u.alive && u.team === 'enemy').length;
     
-    // Player wins: have units, enemy has none, and enough time has passed since enemy last spawned
     if (players > 0 && enemies === 0 && this.lastEnemySpawn > 0 && time - this.lastEnemySpawn > BALANCE.victoryHoldMs) {
       this.endBattle(true);
     }
-    // Enemy wins: enemy has units, player has none, and game has been running
     if (enemies > 0 && players === 0 && time > 12000 && this.lastPlayerSpawn > 0) {
       this.endBattle(false);
     }
@@ -1009,7 +1014,6 @@ export class BattleScene extends Phaser.Scene {
     this.units = [];
     this.playerGold = BALANCE.startingGold;
     this.enemyGold = BALANCE.startingGold;
-    // Fix: Use Phaser game time to prevent immediate victory condition triggering
     this.lastPlayerSpawn = this.time.now;
     this.lastEnemySpawn = this.time.now;
     this.auto = false;
@@ -1038,44 +1042,34 @@ export class BattleScene extends Phaser.Scene {
     this.updateHud();
   }
 
-  // Calculate camera follow target - called every frame in AUTO_FOLLOW mode
   calculateCameraFollowTarget() {
-    console.log('[BattleScene] calculateCameraFollowTarget called, cameraMode:', this.cameraMode, 'units.length:', this.units.length);
     if (this.cameraMode !== CameraMode.AUTO_FOLLOW || this.units.length === 0) {
-      console.log('[BattleScene] Early return - cameraMode check failed or no units');
       this.cameraFollowTarget = null;
       return;
     }
 
     const aliveUnits = this.units.filter(u => u.alive);
-    console.log('[BattleScene] aliveUnits:', aliveUnits.length);
     if (aliveUnits.length === 0) {
-      console.log('[BattleScene] Early return - no alive units');
       this.cameraFollowTarget = null;
       return;
     }
 
     const playerUnits = aliveUnits.filter(u => u.team === 'player');
     const enemyUnits = aliveUnits.filter(u => u.team === 'enemy');
-    console.log('[BattleScene] playerUnits:', playerUnits.length, 'enemyUnits:', enemyUnits.length);
 
     if (playerUnits.length > 0 && enemyUnits.length > 0) {
       const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
       const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
       const frontlineX = (rightmostPlayer.x + leftmostEnemy.x) / 2;
       this.cameraFollowTarget = frontlineX;
-      console.log('[BattleScene] Set cameraFollowTarget to frontlineX:', frontlineX);
     } else if (playerUnits.length > 0) {
       const rightmostPlayer = playerUnits.reduce((max, u) => u.x > max.x ? u : max, playerUnits[0]);
       this.cameraFollowTarget = Math.min(rightmostPlayer.x + 300, this.battleWorldRight - this.battlefieldCamera.width / 2);
-      console.log('[BattleScene] Set cameraFollowTarget to player-only:', this.cameraFollowTarget);
     } else if (enemyUnits.length > 0) {
       const leftmostEnemy = enemyUnits.reduce((min, u) => u.x < min.x ? u : min, enemyUnits[0]);
       this.cameraFollowTarget = Math.max(leftmostEnemy.x - 300, this.battleWorldLeft + this.battlefieldCamera.width / 2);
-      console.log('[BattleScene] Set cameraFollowTarget to enemy-only:', this.cameraFollowTarget);
     } else {
       this.cameraFollowTarget = null;
-      console.log('[BattleScene] Set cameraFollowTarget to null (else)');
     }
   }
 
