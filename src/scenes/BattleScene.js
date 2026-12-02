@@ -106,6 +106,38 @@ export class BattleScene extends Phaser.Scene {
     this.enemyBaseMarker = null;
   }
 
+  preload() {
+    // Load sprite animations for units
+    // Each character spriteId has 5 animation strips (idle, walk, attack, hurt, die)
+    // Each strip is 256x64 containing 4 frames of 64x64 horizontally
+    
+    const spriteIds = [
+      'gingerbread-fighter',
+      'elf-archer',
+      'snowman-soldier',
+      'candy-cane-skeleton',
+      'nutcracker-guard',
+      'frost-wizard',
+      'reindeer-lancer',
+      'yeti-brute',
+      'grinch-warrior',  // Elite unit
+      'santa-warrior',   // Elite unit
+      'ice-knight'       // Elite unit
+    ];
+    
+    const animTypes = ['idle', 'walk', 'attack', 'hurt', 'die'];
+    
+    for (const spriteId of spriteIds) {
+      for (const animType of animTypes) {
+        const key = `${spriteId}-${animType}`;
+        this.load.spritesheet(key, `assets/sprites/${spriteId}/${animType}.png`, {
+          frameWidth: 64,
+          frameHeight: 64
+        });
+      }
+    }
+  }
+  
   create() {
     // ========== SET UP TWO CAMERAS ==========
     // IMPORTANT: Phaser's cameras.main is the DEFAULT camera created at scene start with id=0.
