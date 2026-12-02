@@ -39,10 +39,101 @@
     canvas {
       touch-action: none;
     }
+
+    /* ---------------- Audio settings panel (DOM overlay) ---------------- */
+    #audio-settings {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(300px, 86vw);
+      background: #09231d;
+      border: 3px solid #d8bd69;
+      border-radius: 12px;
+      padding: 14px 16px 12px;
+      z-index: 1000;
+      touch-action: auto;
+      font-family: Arial, sans-serif;
+      color: #ffe6a1;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    }
+    #audio-settings.hidden {
+      display: none;
+    }
+    #audio-settings h3 {
+      font-size: 15px;
+      text-align: center;
+      margin-bottom: 10px;
+      letter-spacing: 1px;
+    }
+    #audio-settings .as-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 8px 0;
+      font-size: 13px;
+    }
+    #audio-settings .as-row label {
+      flex: 0 0 auto;
+    }
+    #audio-settings input[type="range"] {
+      flex: 1 1 auto;
+      accent-color: #d8bd69;
+      touch-action: auto;
+      pointer-events: auto;
+    }
+    #audio-settings input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: #d8bd69;
+      pointer-events: auto;
+    }
+    #audio-settings button {
+      display: block;
+      margin: 10px auto 0;
+      padding: 6px 22px;
+      background: #b52f3e;
+      color: #fff8e7;
+      border: 2px solid #f4dfaa;
+      border-radius: 8px;
+      font-family: Arial, sans-serif;
+      font-size: 13px;
+      font-weight: bold;
+      pointer-events: auto;
+      touch-action: auto;
+    }
   </style>
 </head>
 <body>
   <div id="game"></div>
+
+  <!-- Audio settings: toggled by the in-game gear button, wired in main.js -->
+  <div id="audio-settings" class="hidden">
+    <h3>🎵 AUDIO SETTINGS</h3>
+    <div class="as-row">
+      <label for="as-music-enabled">Music</label>
+      <input type="checkbox" id="as-music-enabled" />
+    </div>
+    <div class="as-row">
+      <label for="as-sfx-enabled">Sound effects</label>
+      <input type="checkbox" id="as-sfx-enabled" />
+    </div>
+    <div class="as-row">
+      <label for="as-master-volume">Master</label>
+      <input type="range" id="as-master-volume" min="0" max="100" step="1" value="90" />
+    </div>
+    <div class="as-row">
+      <label for="as-music-volume">Music vol</label>
+      <input type="range" id="as-music-volume" min="0" max="100" step="1" value="50" />
+    </div>
+    <div class="as-row">
+      <label for="as-sfx-volume">SFX vol</label>
+      <input type="range" id="as-sfx-volume" min="0" max="100" step="1" value="90" />
+    </div>
+    <button type="button" id="as-close">DONE</button>
+  </div>
+
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

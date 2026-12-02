@@ -4,6 +4,7 @@ import { UNITS, rollUnit } from '../data/units.js';
 import SlotMachineView from '../ui/SlotMachineView.js';
 import BattleMinimap from '../ui/BattleMinimap.js';
 import { Unit } from '../entities/Unit.js';
+import { christmasAudio } from '../audio/christmas-audio.js';
 
 // Camera control modes
 const CameraMode = {
@@ -135,6 +136,35 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create() {
+    // Scene-restart safety: scene.restart() re-enters create() with this scene
+    // INSTANCE still holding the previous run's units and camera registries.
+    // Clear stale state synchronously HERE — before the update loop resumes —
+    // so the async loader delay can't leave destroyed units in play (the
+    // update loop would otherwise touch destroyed sprites and crash). On a
+    // fresh boot this is a no-op.
+    if (this.units && this.units.length) {
+      this.units.forEach(u => u.destroy?.());
+      this.units = [];
+    }
+    this.uiObjects = [];
+    this.worldObjects = [];
+    this.playerGold = BALANCE.startingGold;
+    this.enemyGold = BALANCE.startingGold;
+    const bootTime = Date.now();
+    this.lastPlayerSpawn = bootTime;
+    this.lastEnemySpawn = bootTime;
+    this.auto = false;
+    this.gameOver = false;
+    this.playerSpinInProgress = false;
+    this.aiSpawnPending = false;
+    this.pendingAIUnit = null;
+    this.isDraggingCamera = false;
+    this.cameraFollowTarget = null;
+    this.cameraMode = CameraMode.AUTO_FOLLOW;
+    // Block update() while the scene re-initialises (async loader gap after a
+    // restart would otherwise tick destroyed machines/minimap references)
+    this._layoutInitialized = false;
+
     // First, manually load all sprites before proceeding
     this.loadSpritesManually().then(() => {
       this.loadComplete = true;
@@ -202,6 +232,10 @@ export class BattleScene extends Phaser.Scene {
     this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
     this.uiCamera.setName('UICamera');
     this.uiCamera.setScroll(0, 0);
+
+    // One shared audio engine for the whole game (module singleton — scene
+    // restarts never create a second instance or duplicate listeners)
+    this.audio = christmasAudio;
 
     // Initialize layout FIRST - before creating any UI
     this.updateLayout();
@@ -498,6 +532,13 @@ export class BattleScene extends Phaser.Scene {
       this.titleText.setPosition(title.x, title.y);
     }
 
+    if (this.gearButton) {
+      const gearX = this.layout.width - 22;
+      this.gearButton.bg.setPosition(gearX, title.y);
+      this.gearButton.txt.setPosition(gearX, title.y);
+      this.gearButton.zone.setPosition(gearX, title.y);
+    }
+
     if (this.playerMachine) {
       this.playerMachine.setPosition(playerMachine.x, playerMachine.y);
       this.playerMachine.resize(playerMachine.width, playerMachine.height, this.layout.isLandscape);
@@ -560,6 +601,30 @@ export class BattleScene extends Phaser.Scene {
       stroke: '#40251d', strokeThickness: 3
     }).setOrigin(0.5).setDepth(100).setScrollFactor(0);
     this.registerUiObject(this.titleText);
+
+    // Audio settings gear (opens the DOM settings popup — music/SFX toggles
+    // and volume sliders live there to keep the title bar uncluttered)
+    const gearX = this.layout.width - 22;
+    const gearBg = this.add.rectangle(gearX, this.layout.title.y, 26, 20, 0x316d4c)
+      .setStrokeStyle(1, 0xf4d58a, 0.9).setDepth(101).setScrollFactor(0);
+    const gearTxt = this.add.text(gearX, this.layout.title.y, '⚙', {
+      fontFamily: 'Arial', fontSize: '13px', color: '#ffe6a1'
+    }).setOrigin(0.5).setDepth(102).setScrollFactor(0);
+    const gearZone = this.add.zone(gearX, this.layout.title.y, 34, 30)
+      .setOrigin(0.5).setDepth(103).setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    gearZone.on('pointerdown', (pointer) => {
+      if (pointer.event && typeof pointer.event.stopPropagation === 'function') {
+        pointer.event.stopPropagation();
+      }
+      // Toggle the DOM audio settings panel (defined in index.html)
+      const panel = document.getElementById('audio-settings');
+      if (panel) panel.classList.toggle('hidden');
+    });
+    this.gearButton = { bg: gearBg, txt: gearTxt, zone: gearZone };
+    this.registerUiObject(gearBg);
+    this.registerUiObject(gearTxt);
+    this.registerUiObject(gearZone);
 
     // Player machine (left) - the only interactive machine
     this.playerMachine = new SlotMachineView(this, {
@@ -793,6 +858,9 @@ export class BattleScene extends Phaser.Scene {
     if (!unit) return;
 
     this.spawnPlayerUnit(unit);
+    // Audio: successful player recruitment (AI recruitment stays silent to
+    // avoid sound spam in large battles)
+    this.audio?.play('recruit');
     this.playerMachine?.setStatus(`${unit.emoji} ${unit.name} joined your army!`);
     this.updateHud();
     this.grantAISpawnOpportunity();
@@ -861,6 +929,8 @@ export class BattleScene extends Phaser.Scene {
 
   update(time, delta) {
     if (this.gameOver) return;
+    // Scene not fully (re)initialised yet — nothing safe to tick
+    if (!this._layoutInitialized) return;
 
     // Update snow (world coordinates)
     for (const flake of this.snow || []) {
