@@ -219,7 +219,9 @@ export class Unit {
   }
   
   playIfReady(animKey) {
-    if (!this.sprite || !this.definition.spriteId) return;
+    // Guard also against destroyed sprites (scene restart safety): a destroyed
+    // Phaser sprite no longer exposes an animation state.
+    if (!this.sprite?.anims || !this.definition.spriteId) return;
     // Only play if not currently playing a non-repeating animation (attack, hurt, die)
     if (!this.sprite.anims.currentAnimation || 
         this.sprite.anims.currentAnimation.repeat === -1 ||
@@ -239,6 +241,11 @@ export class Unit {
     if (!target?.alive) return;
     
     this.sprite?.play('attack', true);
+    
+    // Audio: swing (melee) / magic (ranged) fire ONCE per actual attack action,
+    // never from animation frame updates. Ice Wizard is the only 'ranged' role.
+    const isMagicAttack = this.definition.role === 'ranged';
+    this.scene.audio?.play(isMagicAttack ? 'magic' : 'swing');
     
     // Calculate counter multiplier
     const multiplier = getCounterMultiplier(this.counterType, target.counterType);
@@ -282,6 +289,9 @@ export class Unit {
       targets: projectile, x: target.x, y: target.y - 4, duration: 180,
       onComplete: () => {
         projectile.destroy();
+        // Audio: the moment the melee hit lands (magic attacks already have
+        // their cast sound; the target's hurt sound plays via takeDamage)
+        if (!isMagicAttack) this.scene.audio?.play('impact');
         target.takeDamage(finalDamage);
       }
     });
@@ -296,6 +306,9 @@ export class Unit {
     this.bar.width = 34 * (this.hp / this.maxHp);
     this.bar.fillColor = this.hp / this.maxHp < 0.3 ? 0xff5555 : 0x65e572;
     
+    // Audio: unit received damage
+    this.scene.audio?.play('hurt');
+    
     this.sprite?.play('hurt', true);
     
     this.scene.tweens.add({ targets: this.container, alpha: 0.55, yoyo: true, duration: 70 });
@@ -305,6 +318,9 @@ export class Unit {
   die() {
     if (!this.alive) return;
     this.alive = false;
+    
+    // Audio: unit defeated
+    this.scene.audio?.play('death');
     
     this.sprite?.play('die', true);
     
