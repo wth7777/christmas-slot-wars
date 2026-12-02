@@ -23,11 +23,6 @@ const config = {
 const game = new Phaser.Game(config);
 window.game = game;
 
-// Explicitly start the scene to ensure it's in the scene manager
-game.events.once('ready', () => {
-  game.scene.start('BattleScene');
-});
-
 // Handle resize for responsive layout
 game.scale.on('resize', (gameSize, baseSize, displaySize, resolution) => {
   const scene = game.scene.getScene('BattleScene');
