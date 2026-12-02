@@ -168,15 +168,20 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     g.strokeRoundedRect(-this.width / 2 + 14, y, this.width - 28, height, 8);
     this.add(g);
 
-    // Center-reel highlight frame
+    const reelY = y + height / 2;
+    const spacing = (this.width - 28) / 3;
+    const reelSize = Math.min(height - 10, spacing - 8);
+
+    // Center-reel highlight frame: centered exactly on the middle reel (x=0),
+    // sized to enclose the displayed sprite. All character contents are
+    // centered within their 64x64 frames (measured +/-0.5px), so a frame-
+    // centered border is creature-centered for every character.
     const frame = this.scene.add.graphics();
     frame.lineStyle(3, this.theme.accent, 1);
-    const spacing = (this.width - 28) / 3;
-    frame.strokeRoundedRect(-spacing / 2 - (spacing - 10) / 2 + 5, y + 4, spacing - 10, height - 8, 5);
+    const borderWidth = Math.min(reelSize + 8, spacing);
+    frame.strokeRoundedRect(-borderWidth / 2, y + 4, borderWidth, height - 8, 5);
     this.add(frame);
 
-    const reelY = y + height / 2;
-    const reelSize = Math.min(height - 10, spacing - 8);
     for (let i = 0; i < 3; i++) {
       const x = -spacing + i * spacing;
       const reel = new ReelSlot(this.scene, this, x, reelY, reelSize);
@@ -325,10 +330,14 @@ export default class SlotMachineView extends Phaser.GameObjects.Container {
     const frame = this.scene.add.graphics();
     frame.lineStyle(3, this.theme.accent, 1);
     const spacing = reelW / 3;
-    frame.strokeRoundedRect(-this.width / 2 + pad + spacing + 3, reelWinY + 4, spacing - 6, reelH - 8, 5);
+    const reelSize = Math.min(reelH - 8, spacing - 6);
+    // Highlight centered exactly on the middle reel (same rule as tall mode):
+    // x of middle reel = -width/2 + pad + 1.5*spacing; sized to enclose it.
+    const borderWidth = Math.min(reelSize + 8, spacing);
+    const centerReelX = -this.width / 2 + pad + spacing * 1.5;
+    frame.strokeRoundedRect(centerReelX - borderWidth / 2, reelWinY + 4, borderWidth, reelH - 8, 5);
     this.add(frame);
 
-    const reelSize = Math.min(reelH - 8, spacing - 6);
     for (let i = 0; i < 3; i++) {
       const x = -this.width / 2 + pad + spacing * (i + 0.5);
       const reel = new ReelSlot(this.scene, this, x, reelCenterY, reelSize);
